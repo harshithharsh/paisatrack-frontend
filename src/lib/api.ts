@@ -13,6 +13,8 @@ export interface Holding {
   currentValue: number | null;
   profitLoss: number | null;
   returnPct: number | null;
+  /** Change since the previous trading day, as INDmoney reports it. */
+  dayChange?: number | null;
   /** 'manual' for investments added by hand in this app. */
   source?: 'indmoney' | 'manual';
 }
@@ -26,6 +28,10 @@ export interface Summary {
   returnPct: number | null;
   coverage: { withCurrentValue: number; withCostBasis: number; excludedOtherCurrency: number };
   netWorth: { value: number; source: string } | null;
+  dayChange?: number | null;
+  dayChangePct?: number | null;
+  /** How many holdings report a day change. */
+  dayChangeCoverage?: number;
   /** Hand-entered investments included in the totals (INDmoney's net worth does not include them). */
   manual?: { count: number; currentValue: number };
   liabilities: { value: number; source: string } | null;

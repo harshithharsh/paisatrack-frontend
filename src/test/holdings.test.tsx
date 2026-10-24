@@ -98,3 +98,40 @@ describe('<NetWorthCard>', () => {
     expect(screen.getByText('Not reported by INDmoney')).toBeInTheDocument();
   });
 });
+
+describe('holdings helpers', () => {
+  it('filters by account and performance', async () => {
+    const { queryHoldings, accountsOf } = await import('@/lib/holdings');
+    const rows = [
+      mk({ assetName: 'A', broker: 'Upstox', profitLoss: 10 }),
+      mk({ assetName: 'B', broker: 'INDmoney', profitLoss: -5 }),
+      mk({ assetName: 'C', broker: 'Upstox', investedAmount: null, profitLoss: null }),
+    ];
+    const q = { search: '', assetType: 'all', sortKey: 'assetName' as const, sortDir: 'asc' as const };
+    expect(accountsOf(rows)).toEqual(['INDmoney', 'Upstox']);
+    expect(queryHoldings(rows, { ...q, account: 'Upstox' }).map((h) => h.assetName)).toEqual(['A', 'C']);
+    expect(queryHoldings(rows, { ...q, performance: 'gainers' }).map((h) => h.assetName)).toEqual(['A']);
+    expect(queryHoldings(rows, { ...q, performance: 'losers' }).map((h) => h.assetName)).toEqual(['B']);
+    expect(queryHoldings(rows, { ...q, performance: 'no_cost' }).map((h) => h.assetName)).toEqual(['C']);
+  });
+
+  it('derives prices and day change % exactly, or not at all', async () => {
+    const { avgPrice, currentPrice, dayChangePct } = await import('@/lib/holdings');
+    expect(avgPrice(mk({ quantity: 4, investedAmount: 100 }))).toBe(25);
+    expect(currentPrice(mk({ quantity: 4, currentValue: 120 }))).toBe(30);
+    expect(avgPrice(mk({ quantity: null }))).toBeNull();
+    expect(currentPrice(mk({ quantity: 0 }))).toBeNull();
+    expect(dayChangePct(mk({ currentValue: 110, dayChange: 10 }))).toBeCloseTo(10, 6);
+    expect(dayChangePct(mk({ dayChange: null }))).toBeNull();
+  });
+
+  it('paginates and lists pages with gaps', async () => {
+    const { paginate, pageList } = await import('@/lib/holdings');
+    const p = paginate(Array.from({ length: 23 }, (_, i) => i), 3, 10);
+    expect(p).toMatchObject({ page: 3, pages: 3, from: 21, to: 23, total: 23 });
+    expect(p.rows).toEqual([20, 21, 22]);
+    expect(paginate([], 1, 10)).toMatchObject({ from: 0, to: 0, pages: 1 });
+    expect(pageList(1, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(pageList(6, 12)).toEqual([1, null, 5, 6, 7, null, 12]);
+  });
+});

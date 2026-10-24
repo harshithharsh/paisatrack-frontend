@@ -1,13 +1,28 @@
 import type { Holding } from './api';
 
-export type SortKey = 'assetName' | 'assetType' | 'quantity' | 'investedAmount' | 'currentValue' | 'profitLoss' | 'returnPct';
+export type SortKey =
+  | 'assetName' | 'assetType' | 'quantity' | 'investedAmount' | 'currentValue' | 'profitLoss' | 'returnPct' | 'dayChange';
 export type SortDir = 'asc' | 'desc';
+export type Performance = 'all' | 'gainers' | 'losers' | 'no_cost';
 
 export interface HoldingsQuery {
   search: string;
   assetType: string; // 'all' or a type
+  /** 'all' or a broker name (see accountOf). */
+  account?: string;
+  performance?: Performance;
   sortKey: SortKey;
   sortDir: SortDir;
+}
+
+/** The account a holding sits in: its broker, or "Manual" for hand-entered ones. */
+export const accountOf = (h: Holding) => h.broker ?? 'Not specified';
+
+function matchesPerformance(h: Holding, p: Performance): boolean {
+  if (p === 'gainers') return h.profitLoss !== null && h.profitLoss > 0;
+  if (p === 'losers') return h.profitLoss !== null && h.profitLoss < 0;
+  if (p === 'no_cost') return h.investedAmount === null;
+  return true;
 }
 
 /** Filter + sort. Missing values always sort last, whatever the direction. */
@@ -16,6 +31,8 @@ export function queryHoldings(holdings: Holding[], q: HoldingsQuery): Holding[] 
   const filtered = holdings.filter(
     (h) =>
       (q.assetType === 'all' || h.assetType === q.assetType) &&
+      (!q.account || q.account === 'all' || accountOf(h) === q.account) &&
+      matchesPerformance(h, q.performance ?? 'all') &&
       (!term ||
         h.assetName.toLowerCase().includes(term) ||
         (h.symbol ?? '').toLowerCase().includes(term) ||
@@ -23,8 +40,8 @@ export function queryHoldings(holdings: Holding[], q: HoldingsQuery): Holding[] 
   );
   const dir = q.sortDir === 'asc' ? 1 : -1;
   return [...filtered].sort((a, b) => {
-    const av = a[q.sortKey];
-    const bv = b[q.sortKey];
+    const av = a[q.sortKey] ?? null;
+    const bv = b[q.sortKey] ?? null;
     if (av === null && bv === null) return 0;
     if (av === null) return 1;
     if (bv === null) return -1;
@@ -35,6 +52,52 @@ export function queryHoldings(holdings: Holding[], q: HoldingsQuery): Holding[] 
 
 export function assetTypesOf(holdings: Holding[]): string[] {
   return [...new Set(holdings.map((h) => h.assetType))].sort();
+}
+
+export function accountsOf(holdings: Holding[]): string[] {
+  return [...new Set(holdings.map(accountOf))].sort();
+}
+
+/** Per-unit prices, derived exactly from the reported totals; null when units are unknown or zero. */
+export function avgPrice(h: Holding): number | null {
+  return h.quantity && h.investedAmount !== null ? h.investedAmount / h.quantity : null;
+}
+export function currentPrice(h: Holding): number | null {
+  return h.quantity && h.currentValue !== null ? h.currentValue / h.quantity : null;
+}
+
+/** Day change as a % of yesterday's value. */
+export function dayChangePct(h: Holding): number | null {
+  if (h.dayChange == null || h.currentValue === null) return null;
+  const yesterday = h.currentValue - h.dayChange;
+  return yesterday > 0 ? (h.dayChange / yesterday) * 100 : null;
+}
+
+export function paginate<T>(rows: T[], page: number, size: number) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.min(Math.max(1, page), pages);
+  const start = (current - 1) * size;
+  return {
+    rows: rows.slice(start, start + size),
+    page: current,
+    pages,
+    from: rows.length ? start + 1 : 0,
+    to: Math.min(start + size, rows.length),
+    total: rows.length,
+  };
+}
+
+/** Page numbers to show, with null for a gap: 1 … 4 5 6 … 12. */
+export function pageList(page: number, pages: number): (number | null)[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const set = new Set([1, pages, page - 1, page, page + 1].filter((p) => p >= 1 && p <= pages));
+  const sorted = [...set].sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  sorted.forEach((p, i) => {
+    if (i && p - sorted[i - 1] > 1) out.push(null);
+    out.push(p);
+  });
+  return out;
 }
 
 export interface TypeSummary {
