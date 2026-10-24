@@ -30,7 +30,7 @@ Brand colours are CSS variables in `src/index.css`. Primary navy `#101828`, prim
 ## Tests
 
 ```bash
-npm test           # Vitest + Testing Library, 48 tests
+npm test           # Vitest + Testing Library, 49 tests
 npm run build      # type-check and production build
 ```
 

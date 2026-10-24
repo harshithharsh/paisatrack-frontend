@@ -25,6 +25,21 @@ function matchesPerformance(h: Holding, p: Performance): boolean {
   return true;
 }
 
+const FILLER = new Set(['ltd', 'limited', 'the', 'of', 'and', '&', 'co', 'pvt', 'private', 'inc', 'plc']);
+
+/**
+ * Initials of a name, so tickers people know find holdings INDmoney lists by full name:
+ * "Indian Railway Finance Corporation Ltd" → "irfc", "State Bank of India" → "sbi".
+ */
+export function initialism(name: string): string {
+  return name
+    .toLowerCase()
+    .split(/[^a-z0-9&]+/)
+    .filter((w) => w && !FILLER.has(w))
+    .map((w) => w[0])
+    .join('');
+}
+
 /** Filter + sort. Missing values always sort last, whatever the direction. */
 export function queryHoldings(holdings: Holding[], q: HoldingsQuery): Holding[] {
   const term = q.search.trim().toLowerCase();
@@ -36,7 +51,8 @@ export function queryHoldings(holdings: Holding[], q: HoldingsQuery): Holding[] 
       (!term ||
         h.assetName.toLowerCase().includes(term) ||
         (h.symbol ?? '').toLowerCase().includes(term) ||
-        (h.broker ?? '').toLowerCase().includes(term)),
+        (h.broker ?? '').toLowerCase().includes(term) ||
+        (term.length >= 2 && !term.includes(' ') && initialism(h.assetName).startsWith(term))),
   );
   const dir = q.sortDir === 'asc' ? 1 : -1;
   return [...filtered].sort((a, b) => {

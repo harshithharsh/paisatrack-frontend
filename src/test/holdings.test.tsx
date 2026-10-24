@@ -135,3 +135,23 @@ describe('holdings helpers', () => {
     expect(pageList(6, 12)).toEqual([1, null, 5, 6, 7, null, 12]);
   });
 });
+
+describe('search by initials', () => {
+  it('finds IRFC and SBI by their initials but not random letters', async () => {
+    const { queryHoldings, initialism } = await import('@/lib/holdings');
+    expect(initialism('Indian Railway Finance Corporation Ltd')).toBe('irfc');
+    expect(initialism('State Bank of India')).toBe('sbi');
+    const rows = [
+      mk({ assetName: 'Indian Railway Finance Corporation Ltd', symbol: 'INDS02886' }),
+      mk({ assetName: 'State Bank of India', symbol: 'INDS1' }),
+      mk({ assetName: 'Tata Motors Ltd', symbol: 'INDS2' }),
+    ];
+    const q = (search: string) =>
+      queryHoldings(rows, { search, assetType: 'all', sortKey: 'assetName', sortDir: 'asc' }).map((h) => h.assetName);
+    expect(q('IRFC')).toEqual(['Indian Railway Finance Corporation Ltd']);
+    expect(q('irf')).toEqual(['Indian Railway Finance Corporation Ltd']);
+    expect(q('sbi')).toEqual(['State Bank of India']);
+    expect(q('railway')).toEqual(['Indian Railway Finance Corporation Ltd']);
+    expect(q('xq')).toEqual([]);
+  });
+});

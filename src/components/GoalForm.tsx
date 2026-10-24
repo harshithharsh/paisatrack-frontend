@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { GoalHolding, GoalInput, GoalsResponse } from '@/lib/api';
 import { formatINR } from '@/lib/format';
+import { initialism } from '@/lib/holdings';
 import { cn } from '@/lib/utils';
 
 const todayIso = () => new Date().toLocaleDateString('en-CA');
@@ -64,7 +65,14 @@ export function GoalForm({
     picked.filter((p) => !types.includes(p.assetType)).reduce((a, p) => a + (valueOf.get(p.key)?.currentValue ?? 0), 0);
   const term = query.trim().toLowerCase();
   const matches = term
-    ? availableHoldings.filter((h) => !picked.some((p) => p.key === h.key) && `${h.name} ${h.assetType} ${h.broker ?? ''}`.toLowerCase().includes(term)).slice(0, 8)
+    ? availableHoldings
+        .filter(
+          (h) =>
+            !picked.some((p) => p.key === h.key) &&
+            (`${h.name} ${h.assetType} ${h.broker ?? ''}`.toLowerCase().includes(term) ||
+              (term.length >= 2 && !term.includes(' ') && initialism(h.name).startsWith(term))),
+        )
+        .slice(0, 8)
     : [];
   const parsed = parseAmount(amount);
 
