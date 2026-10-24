@@ -78,13 +78,25 @@ function Kpi({ icon, label, children, sub, tone = 'brand' }: { icon: ReactNode; 
 function HoldingsKpis({ s }: { s: Summary }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Kpi icon={<Coins />} label="Total holdings value" sub={<><Change value={s.returnPct} kind="pct" /><Change value={s.totalProfitLoss} kind="money" showIcon={false} /></>}>
+      <Kpi icon={<Coins />} label="Total holdings value" sub={<span className="text-xs text-muted">{s.coverage.withCurrentValue} holdings</span>}>
         <Money value={s.totalCurrentValue} whole />
       </Kpi>
       <Kpi icon={<Database />} label="Total invested" tone="blue" sub={<span className="text-xs text-muted">{s.coverage.withCostBasis} of {s.coverage.withCurrentValue} holdings report cost</span>}>
         <Money value={s.totalInvested} whole />
       </Kpi>
-      <Kpi icon={<BarChart3 />} label="Unrealized gain / loss" sub={<Change value={s.returnPct} kind="pct" />}>
+      <Kpi
+        icon={<BarChart3 />}
+        label="Unrealized gain / loss"
+        sub={
+          s.financial ? (
+            <span className="text-xs text-muted" title="Absolute return since purchase, not per year. Financial assets leave out real estate and vehicles.">
+              <Change value={s.financial.returnPct} kind="pct" className="text-sm font-medium" /> financial · <Change value={s.returnPct} kind="pct" showIcon={false} /> all
+            </span>
+          ) : (
+            <Change value={s.returnPct} kind="pct" />
+          )
+        }
+      >
         <Change value={s.totalProfitLoss} kind="money" showIcon={false} />
       </Kpi>
       <Kpi

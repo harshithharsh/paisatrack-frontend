@@ -19,6 +19,17 @@ export interface Holding {
   source?: 'indmoney' | 'manual';
 }
 
+/** Totals over financial assets only (real estate and vehicles excluded). */
+export interface FinancialTotals {
+  totalCurrentValue: number | null;
+  totalInvested: number | null;
+  totalProfitLoss: number | null;
+  /** Absolute return since purchase, not per year. */
+  returnPct: number | null;
+  withCurrentValue: number;
+  withCostBasis: number;
+}
+
 export interface Summary {
   currency: 'INR';
   holdingsCount: number;
@@ -28,6 +39,7 @@ export interface Summary {
   returnPct: number | null;
   coverage: { withCurrentValue: number; withCostBasis: number; excludedOtherCurrency: number };
   netWorth: { value: number; source: string } | null;
+  financial?: FinancialTotals | null;
   dayChange?: number | null;
   dayChangePct?: number | null;
   /** How many holdings report a day change. */
@@ -189,6 +201,15 @@ export interface ConnectionResponse {
   tools: ToolInfo[];
 }
 
+export interface UpstoxStatus {
+  provider: 'Upstox';
+  configured: boolean;
+  tokenExpiresAt: string | null;
+  status: 'not_configured' | 'configured' | 'connected' | 'error';
+  lastSync: { at: string | null; status: 'ok' | 'error' | 'not_configured'; holdings: number; replaced: number; error: string | null } | null;
+  endpoint: string;
+}
+
 export interface TestResponse {
   ok: boolean;
   latencyMs: number;
@@ -245,6 +266,12 @@ export const api = {
     request<GoalProgress>(`/goals/${id}/enabled`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
   reopenGoal: (id: number) => request<GoalProgress>(`/goals/${id}/reopen`, { method: 'POST' }),
   connection: () => request<ConnectionResponse>('/connections/indmoney'),
+  upstox: () => request<UpstoxStatus>('/connections/upstox'),
+  testUpstox: () =>
+    request<{ ok: boolean; latencyMs: number; holdings?: number; error?: { code: string; message: string } }>('/connections/upstox/test', {
+      method: 'POST',
+      allowErrorBody: true,
+    }),
   testConnection: () => request<TestResponse>('/connections/indmoney/test', { method: 'POST', allowErrorBody: true }),
   authorize: () =>
     request<{ authorized: boolean; authorizationUrl?: string }>('/connections/indmoney/authorize', { method: 'POST' }),

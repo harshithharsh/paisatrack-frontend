@@ -155,3 +155,18 @@ describe('search by initials', () => {
     expect(q('xq')).toEqual([]);
   });
 });
+
+describe('Absolute return card', () => {
+  it('leads with the financial-assets return and shows the all-assets figure below', () => {
+    const s: Summary = {
+      currency: 'INR', holdingsCount: 64, totalCurrentValue: 82630261, totalInvested: 2503703, totalProfitLoss: 80126558, returnPct: 3200.32,
+      coverage: { withCurrentValue: 64, withCostBasis: 37, excludedOtherCurrency: 0 }, netWorth: null, liabilities: null,
+      financial: { totalCurrentValue: 2153088, totalInvested: 1851530, totalProfitLoss: 301558, returnPct: 16.29, withCurrentValue: 61, withCostBasis: 34 },
+    };
+    render(<SummaryCards summary={s} />);
+    expect(screen.getByText('Absolute return')).toBeInTheDocument();
+    expect(screen.getByText('+16.29%')).toBeInTheDocument();
+    expect(screen.getByText('Financial assets · since purchase')).toBeInTheDocument();
+    expect(screen.getByText('+3200.32%')).toBeInTheDocument();
+  });
+});

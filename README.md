@@ -12,7 +12,7 @@ The web app for PaisaTrack: a read-only INDmoney portfolio dashboard. *Track tod
 - **Holdings:** KPI cards (value, invested, unrealized gain/loss, day change), filters by asset class, account and performance, sort, list or card view, pagination; avg and current price are derived from INDmoney's totals ÷ units
 - **Liabilities:** loans and credit card dues as reported by INDmoney
 - **Goals:** goals counting asset types and/or specific holdings, with on-track status, on/off switch, close and reopen
-- **Data Connections:** INDmoney sign-in, connection test, refresh and sync warnings
+- **Data Connections:** INDmoney sign-in, connection test, refresh and sync warnings; Upstox status, token expiry, test and setup steps
 
 ## Setup and run
 
@@ -30,7 +30,7 @@ Brand colours are CSS variables in `src/index.css`. Primary navy `#101828`, prim
 ## Tests
 
 ```bash
-npm test           # Vitest + Testing Library, 49 tests
+npm test           # Vitest + Testing Library, 52 tests
 npm run build      # type-check and production build
 ```
 

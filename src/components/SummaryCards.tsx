@@ -7,15 +7,15 @@ import type { Summary } from '@/lib/api';
 import { formatINR } from '@/lib/format';
 import { Change, Money } from './Money';
 
-function StatCard({ label, icon, children, hint }: { label: string; icon: ReactNode; children: ReactNode; hint?: string }) {
+function StatCard({ label, icon, children, hint, title }: { label: string; icon: ReactNode; children: ReactNode; hint?: ReactNode; title?: string }) {
   return (
-    <Card className="p-5">
+    <Card className="p-5" title={title}>
       <div className="flex items-center justify-between">
         <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
         <span className="flex size-8 items-center justify-center rounded-lg bg-brand-soft text-brand-ink [&_svg]:size-4">{icon}</span>
       </div>
       <div className="mt-3 text-2xl font-semibold tracking-tight">{children}</div>
-      {hint && <p className="mt-1.5 text-xs text-muted">{hint}</p>}
+      {hint && <div className="mt-1.5 text-xs text-muted">{hint}</div>}
     </Card>
   );
 }
@@ -50,8 +50,24 @@ export function SummaryCards({ summary, loading }: { summary?: Summary; loading?
       <StatCard label="Total Profit / Loss" icon={<TrendingUp />} hint={costHint}>
         <Change value={summary.totalProfitLoss} kind="money" />
       </StatCard>
-      <StatCard label="Portfolio Return" icon={<Percent />} hint="Profit / Loss ÷ Invested">
-        <Change value={summary.returnPct} kind="pct" />
+      <StatCard
+        label="Absolute return"
+        icon={<Percent />}
+        title="Gain since purchase ÷ invested, not per year. Financial assets leave out real estate and vehicles."
+        hint={
+          summary.financial ? (
+            <>
+              <p>Financial assets · since purchase</p>
+              <p className="mt-0.5">
+                All assets: <Change value={summary.returnPct} kind="pct" showIcon={false} className="font-medium" />
+              </p>
+            </>
+          ) : (
+            'Since purchase (not per year)'
+          )
+        }
+      >
+        <Change value={summary.financial ? summary.financial.returnPct : summary.returnPct} kind="pct" />
       </StatCard>
     </div>
   );

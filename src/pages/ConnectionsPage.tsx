@@ -3,6 +3,7 @@ import { LogIn, PlugZap, Unplug } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { RefreshButton, STATUS_META } from '@/components/ConnectionStatus';
 import { LoadError } from '@/components/states';
+import { UpstoxCard } from '@/components/UpstoxCard';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -112,6 +113,7 @@ export function ConnectionsPage() {
           {test.error && <Alert variant="error" title="Connection test failed">{test.error.message}</Alert>}
         </CardContent>
       </Card>
+      <UpstoxCard />
     </>
   );
 }
