@@ -1,11 +1,11 @@
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AllocationDonut } from '@/components/AllocationDonut';
-import { PerformanceLine } from '@/components/charts';
 import { GoalsChart } from '@/components/GoalProgress';
 import { HoldingsTable } from '@/components/HoldingsTable';
 import { Money } from '@/components/Money';
 import { LoadError, NoData, Unavailable } from '@/components/states';
+import { PortfolioValueCard } from '@/components/PortfolioValueCard';
 import { NetWorthCard, SummaryCards } from '@/components/SummaryCards';
 import { Alert } from '@/components/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -100,22 +100,12 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Portfolio value over time</CardTitle>
-          <CardDescription>{performance.data?.note ?? 'Built from this app\'s sync history'}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {performance.isLoading && <Skeleton className="h-64 w-full" />}
-          {performance.error && <LoadError error={performance.error} />}
-          {performance.data &&
-            (performance.data.available ? (
-              <PerformanceLine points={performance.data.points} />
-            ) : (
-              <Unavailable>{performance.data.reason}</Unavailable>
-            ))}
-        </CardContent>
-      </Card>
+      <PortfolioValueCard
+        performance={performance.data}
+        allocation={allocation.data?.available ? allocation.data.allocation : []}
+        loading={performance.isLoading || allocation.isLoading}
+        error={performance.error ?? allocation.error}
+      />
 
       <Card>
         <CardHeader className="flex-row items-center justify-between">

@@ -280,10 +280,9 @@ export function HoldingsPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-navy">All Holdings</h2>
-          <p className="mt-1 text-sm text-muted">View and manage all your investments across mutual funds, stocks, gold, FDs and more.</p>
         </div>
         {data?.asOf && (
           <span className="inline-flex items-center gap-2 text-xs text-muted">

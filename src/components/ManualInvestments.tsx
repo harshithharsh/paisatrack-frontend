@@ -4,7 +4,7 @@ import { parseAmount } from '@/components/GoalForm';
 import { Change, Money } from '@/components/Money';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -166,13 +166,8 @@ export function ManualInvestmentsCard({ assetTypes }: { assetTypes: string[] }) 
 
   return (
     <Card>
-      <CardHeader className="flex-row items-start justify-between gap-4">
-        <div>
-          <CardTitle>Manual investments</CardTitle>
-          <CardDescription>
-            Investments INDmoney doesn't track. They count in your totals, allocation and goals, but not in INDmoney's net worth.
-          </CardDescription>
-        </div>
+      <CardHeader className="flex-row items-center justify-between gap-4">
+        <CardTitle>Manual investments</CardTitle>
         {editing === null && (
           <Button size="sm" onClick={() => setEditing('new')}><Plus /> Add investment</Button>
         )}
@@ -194,9 +189,6 @@ export function ManualInvestmentsCard({ assetTypes }: { assetTypes: string[] }) 
         )}
         {isLoading && <Skeleton className="h-16 w-full" />}
         {error && <p className="text-sm text-loss-ink">{error.message}</p>}
-        {data && items.length === 0 && editing === null && (
-          <p className="text-sm text-muted">No manual investments yet. Add an FD at another bank, physical gold, a chit fund, or anything else you hold outside INDmoney.</p>
-        )}
         {items.length > 0 && (
           <Table>
             <TableHeader>
