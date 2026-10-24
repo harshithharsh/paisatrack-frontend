@@ -13,6 +13,8 @@ export interface Holding {
   currentValue: number | null;
   profitLoss: number | null;
   returnPct: number | null;
+  /** 'manual' for investments added by hand in this app. */
+  source?: 'indmoney' | 'manual';
 }
 
 export interface Summary {
@@ -24,6 +26,8 @@ export interface Summary {
   returnPct: number | null;
   coverage: { withCurrentValue: number; withCostBasis: number; excludedOtherCurrency: number };
   netWorth: { value: number; source: string } | null;
+  /** Hand-entered investments included in the totals (INDmoney's net worth does not include them). */
+  manual?: { count: number; currentValue: number };
   liabilities: { value: number; source: string } | null;
 }
 
@@ -78,6 +82,19 @@ export interface LiabilitiesResponse extends Envelope {
   creditCardsTotal?: number | null;
   itemsTotal?: number | null;
   items: Liability[];
+}
+
+export interface ManualInvestmentInput {
+  name: string;
+  assetType: string;
+  quantity: number | null;
+  investedAmount: number | null;
+  currentValue: number;
+}
+export interface ManualInvestment extends ManualInvestmentInput {
+  id: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface GoalHolding {
@@ -207,6 +224,12 @@ export const api = {
   allocation: () => request<AllocationResponse>('/portfolio/allocation'),
   performance: () => request<PerformanceResponse>('/portfolio/performance'),
   liabilities: () => request<LiabilitiesResponse>('/portfolio/liabilities'),
+  manualInvestments: () => request<{ investments: ManualInvestment[] }>('/investments/manual'),
+  createManualInvestment: (m: ManualInvestmentInput) =>
+    request<ManualInvestment>('/investments/manual', { method: 'POST', body: JSON.stringify(m) }),
+  updateManualInvestment: (id: number, m: ManualInvestmentInput) =>
+    request<ManualInvestment>(`/investments/manual/${id}`, { method: 'PUT', body: JSON.stringify(m) }),
+  deleteManualInvestment: (id: number) => request<null>(`/investments/manual/${id}`, { method: 'DELETE' }),
   goals: () => request<GoalsResponse>('/goals'),
   createGoal: (g: GoalInput) => request<GoalProgress>('/goals', { method: 'POST', body: JSON.stringify(g) }),
   updateGoal: (id: number, g: GoalInput) => request<GoalProgress>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(g) }),

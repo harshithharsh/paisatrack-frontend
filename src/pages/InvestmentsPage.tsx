@@ -1,6 +1,6 @@
-import { AllocationDonut } from '@/components/AllocationDonut';
+import { ManualInvestmentsCard } from '@/components/ManualInvestments';
 import { Change, Money } from '@/components/Money';
-import { LoadError, NoData, Unavailable } from '@/components/states';
+import { LoadError, NoData } from '@/components/states';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -13,25 +13,18 @@ export function InvestmentsPage() {
   const holdings = useHoldings();
 
   if (allocation.error) return <LoadError error={allocation.error} />;
-  if (holdings.data && !holdings.data.available) return <NoData reason={holdings.data.reason} />;
 
   const byType = holdings.data ? summarizeByType(holdings.data.holdings) : [];
   const pctOf = new Map(allocation.data?.allocation.map((a) => [a.assetType, a.percentage]));
+  const assetTypes = byType.map((t) => t.assetType);
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Asset allocation</CardTitle>
-          <CardDescription>{allocation.data?.basis}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {allocation.isLoading && <Skeleton className="h-56 w-full" />}
-          {allocation.data &&
-            (allocation.data.available ? <AllocationDonut data={allocation.data.allocation} expandOther /> : <Unavailable>{allocation.data.reason}</Unavailable>)}
-        </CardContent>
-      </Card>
+      <ManualInvestmentsCard assetTypes={assetTypes} />
 
+      {holdings.data && !holdings.data.available ? (
+        <NoData reason={holdings.data.reason} />
+      ) : (
       <Card>
         <CardHeader>
           <CardTitle>By asset class</CardTitle>
@@ -70,6 +63,7 @@ export function InvestmentsPage() {
           )}
         </CardContent>
       </Card>
+      )}
     </>
   );
 }

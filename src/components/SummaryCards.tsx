@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Summary } from '@/lib/api';
+import { formatINR } from '@/lib/format';
 import { Change, Money } from './Money';
 
 function StatCard({ label, icon, children, hint }: { label: string; icon: ReactNode; children: ReactNode; hint?: string }) {
@@ -75,6 +76,11 @@ export function NetWorthCard({ summary, loading }: { summary?: Summary; loading?
           <div className="mt-1 text-3xl font-semibold tracking-tight">
             {summary.netWorth ? <Money value={summary.netWorth.value} /> : <span className="text-base text-muted">Not reported by INDmoney</span>}
           </div>
+          {summary.netWorth && summary.manual && (
+            <p className="mt-1 text-xs text-muted">
+              As reported by INDmoney; excludes {formatINR(summary.manual.currentValue, { whole: true })} in {summary.manual.count} manual investment{summary.manual.count === 1 ? '' : 's'}.
+            </p>
+          )}
         </div>
       </div>
       <div className="hidden h-12 w-px bg-border sm:mx-6 sm:block" aria-hidden />

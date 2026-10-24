@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type GoalInput, type GoalsResponse } from '@/lib/api';
+import { api, type GoalInput, type GoalsResponse, type ManualInvestmentInput } from '@/lib/api';
 
 export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: api.summary });
 export const useHoldings = () => useQuery({ queryKey: ['holdings'], queryFn: api.holdings });
@@ -69,4 +69,21 @@ export function useToggleGoal() {
     onError: (_e, _v, ctx) => ctx?.prev && qc.setQueryData(['goals'], ctx.prev),
     onSettled: () => qc.invalidateQueries({ queryKey: ['goals'] }),
   });
+}
+
+export const useManualInvestments = () => useQuery({ queryKey: ['manual'], queryFn: api.manualInvestments });
+
+/** Manual investments feed every total, chart and goal, so saving one reloads everything. */
+export function useSaveManualInvestment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, investment }: { id?: number; investment: ManualInvestmentInput }) =>
+      id ? api.updateManualInvestment(id, investment) : api.createManualInvestment(investment),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useDeleteManualInvestment() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.deleteManualInvestment, onSuccess: () => qc.invalidateQueries() });
 }
