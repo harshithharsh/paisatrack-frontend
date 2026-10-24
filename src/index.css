@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+
+/*
+ * PaisaTrack brand tokens.
+ * The brand palette is used as given for fills, bars, icons and badges. The *-ink variants are
+ * darker steps of the same hues for text, because #10B981 / #F87171 / #F4C95D on white fall below
+ * WCAG AA contrast (4.5:1) at body sizes.
+ */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Brand palette */
+  --color-navy: #101828;        /* primary navy */
+  --color-brand: #10b981;       /* primary green */
+  --color-brand-bright: #34d399;/* bright green */
+  --color-gold: #f4c95d;        /* gold accent */
+
+  /* Surfaces and text */
+  --color-background: #f8fafc;  /* main background */
+  --color-surface: #ffffff;     /* card background */
+  --color-ink: #101828;         /* primary text */
+  --color-muted: #64748b;       /* secondary text */
+  --color-border: #e2e8f0;      /* borders */
+
+  /* Roles */
+  --color-brand-soft: #ecfdf5;
+  --color-brand-ink: #047857;   /* green text, 5.5:1 on white */
+
+  --color-gain: #10b981;        /* positive indicator (fills, icons) */
+  --color-gain-soft: #ecfdf5;
+  --color-gain-ink: #047857;    /* positive text */
+
+  --color-loss: #f87171;        /* negative indicator (fills, icons) */
+  --color-loss-soft: #fef2f2;
+  --color-loss-ink: #b91c1c;    /* negative text, 6.5:1 on white */
+
+  --color-warn: #f4c95d;        /* gold accent as the attention fill */
+  --color-warn-soft: #fef7e1;
+  --color-warn-ink: #8a6100;    /* attention text */
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

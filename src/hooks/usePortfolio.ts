@@ -1,0 +1,72 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, type GoalInput, type GoalsResponse } from '@/lib/api';
+
+export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: api.summary });
+export const useHoldings = () => useQuery({ queryKey: ['holdings'], queryFn: api.holdings });
+export const useAllocation = () => useQuery({ queryKey: ['allocation'], queryFn: api.allocation });
+export const useLiabilities = () => useQuery({ queryKey: ['liabilities'], queryFn: api.liabilities });
+export const usePerformance = () => useQuery({ queryKey: ['performance'], queryFn: api.performance });
+export const useConnection = () =>
+  useQuery({
+    queryKey: ['connection'],
+    queryFn: api.connection,
+    // Poll briefly while a sync is running so the status updates without a reload.
+    refetchInterval: (q) => (q.state.data?.syncInProgress ? 2000 : false),
+  });
+
+/** Triggers POST /api/sync/refresh, then reloads every dashboard query. */
+export function useRefresh() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: ['refresh'],
+    mutationFn: api.refresh,
+    onSettled: () => qc.invalidateQueries(),
+  });
+}
+
+export const useGoals = () => useQuery({ queryKey: ['goals'], queryFn: api.goals });
+
+/** Create (no id) or update (with id) a goal, then reload goal progress. */
+export function useSaveGoal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, goal }: { id?: number; goal: GoalInput }) => (id ? api.updateGoal(id, goal) : api.createGoal(goal)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['goals'] }),
+  });
+}
+
+export function useDeleteGoal() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.deleteGoal, onSuccess: () => qc.invalidateQueries({ queryKey: ['goals'] }) });
+}
+
+export function useCloseGoal() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.closeGoal, onSuccess: () => qc.invalidateQueries({ queryKey: ['goals'] }) });
+}
+
+export function useReopenGoal() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.reopenGoal, onSuccess: () => qc.invalidateQueries({ queryKey: ['goals'] }) });
+}
+
+/** Switch a goal on or off, updating the list immediately and rolling back on error. */
+export function useToggleGoal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => api.setGoalEnabled(id, enabled),
+    onMutate: async ({ id, enabled }) => {
+      await qc.cancelQueries({ queryKey: ['goals'] });
+      const prev = qc.getQueryData<GoalsResponse>(['goals']);
+      if (prev) {
+        qc.setQueryData<GoalsResponse>(['goals'], {
+          ...prev,
+          goals: prev.goals.map((g) => (g.id === id ? { ...g, enabled, status: enabled ? g.status : 'paused' } : g)),
+        });
+      }
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && qc.setQueryData(['goals'], ctx.prev),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['goals'] }),
+  });
+}

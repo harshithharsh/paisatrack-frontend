@@ -1,0 +1,100 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { HoldingsTable } from '@/components/HoldingsTable';
+import { SummaryCards } from '@/components/SummaryCards';
+import type { Holding, Summary } from '@/lib/api';
+import { queryHoldings, summarizeByType } from '@/lib/holdings';
+
+const mk = (o: Partial<Holding>): Holding => ({
+  id: o.assetName!, assetName: 'X', assetType: 'Stocks', symbol: null, broker: null, currency: 'INR',
+  currencyAssumed: false, quantity: 1, investedAmount: 100, currentValue: 100, profitLoss: 0, returnPct: 0, ...o,
+});
+
+const data = [
+  mk({ assetName: 'Alpha Fund', assetType: 'Mutual Funds', currentValue: 300, investedAmount: 200, profitLoss: 100, returnPct: 50 }),
+  mk({ assetName: 'Beta Corp', symbol: 'BETA', currentValue: 150, investedAmount: 200, profitLoss: -50, returnPct: -25 }),
+  mk({ assetName: 'Gamma Ltd', currentValue: 500, investedAmount: null, profitLoss: null, returnPct: null }),
+];
+
+describe('queryHoldings', () => {
+  it('sorts with missing values last in both directions', () => {
+    const asc = queryHoldings(data, { search: '', assetType: 'all', sortKey: 'returnPct', sortDir: 'asc' });
+    expect(asc.map((h) => h.assetName)).toEqual(['Beta Corp', 'Alpha Fund', 'Gamma Ltd']);
+    const desc = queryHoldings(data, { search: '', assetType: 'all', sortKey: 'returnPct', sortDir: 'desc' });
+    expect(desc.map((h) => h.assetName)).toEqual(['Alpha Fund', 'Beta Corp', 'Gamma Ltd']);
+  });
+  it('searches symbol and filters type', () => {
+    expect(queryHoldings(data, { search: 'beta', assetType: 'all', sortKey: 'assetName', sortDir: 'asc' })).toHaveLength(1);
+    expect(queryHoldings(data, { search: '', assetType: 'Mutual Funds', sortKey: 'assetName', sortDir: 'asc' })).toHaveLength(1);
+  });
+});
+
+describe('summarizeByType', () => {
+  it('computes P&L only over holdings with cost basis', () => {
+    const stocks = summarizeByType(data).find((t) => t.assetType === 'Stocks')!;
+    expect(stocks.currentValue).toBe(650);
+    expect(stocks.investedCovered).toBe(200);
+    expect(stocks.profitLoss).toBe(-50);
+    expect(stocks.returnPct).toBe(-25);
+  });
+});
+
+describe('<HoldingsTable>', () => {
+  it('renders, searches, filters and sorts', async () => {
+    const user = userEvent.setup();
+    render(<HoldingsTable holdings={data} />);
+    const rows = () => screen.getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(3);
+    // default sort: current value desc
+    expect(within(rows()[0]).getByText('Gamma Ltd')).toBeInTheDocument();
+    expect(within(rows()[0]).getAllByText('Unavailable').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: /^Asset$/ }));
+    expect(within(rows()[0]).getByText('Alpha Fund')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Search holdings'), 'gamma');
+    expect(rows()).toHaveLength(1);
+    await user.clear(screen.getByLabelText('Search holdings'));
+
+    await user.selectOptions(screen.getByLabelText('Filter by asset type'), 'Mutual Funds');
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByText('+₹100.00')).toHaveClass('text-gain-ink');
+  });
+
+  it('colours losses red', () => {
+    render(<HoldingsTable holdings={[data[1]]} />);
+    expect(screen.getByText('-₹50.00')).toHaveClass('text-loss-ink');
+  });
+});
+
+describe('<SummaryCards>', () => {
+  it('shows Unavailable rather than zero for missing totals', () => {
+    const s: Summary = {
+      currency: 'INR', holdingsCount: 1, totalCurrentValue: 500, totalInvested: null, totalProfitLoss: null, returnPct: null,
+      coverage: { withCurrentValue: 1, withCostBasis: 0, excludedOtherCurrency: 0 }, netWorth: null, liabilities: null,
+    };
+    render(<SummaryCards summary={s} />);
+    expect(screen.getByText('₹500.00')).toBeInTheDocument();
+    expect(screen.getAllByText('Unavailable')).toHaveLength(3);
+    expect(screen.getAllByText('0 of 1 holdings report an invested amount')).toHaveLength(2);
+  });
+});
+
+describe('<NetWorthCard>', () => {
+  it('shows reported net worth and liabilities, linking to the Liabilities page', async () => {
+    const { NetWorthCard } = await import('@/components/SummaryCards');
+    const { MemoryRouter } = await import('react-router-dom');
+    const s: Summary = {
+      currency: 'INR', holdingsCount: 1, totalCurrentValue: 1000, totalInvested: 500, totalProfitLoss: 500, returnPct: 100,
+      coverage: { withCurrentValue: 1, withCostBasis: 1, excludedOtherCurrency: 0 },
+      netWorth: { value: 81025610.07, source: 'reported_by_indmoney' }, liabilities: { value: 1686707, source: 'reported_by_indmoney' },
+    };
+    const { unmount } = render(<MemoryRouter><NetWorthCard summary={s} /></MemoryRouter>);
+    expect(screen.getByText('₹8,10,25,610.07')).toBeInTheDocument();
+    expect(screen.getByText('₹16,86,707.00')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Liabilities/ })).toHaveAttribute('href', '/liabilities');
+    unmount();
+    render(<MemoryRouter><NetWorthCard summary={{ ...s, netWorth: null, liabilities: null }} /></MemoryRouter>);
+    expect(screen.getByText('Not reported by INDmoney')).toBeInTheDocument();
+  });
+});
