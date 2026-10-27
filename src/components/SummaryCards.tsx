@@ -108,7 +108,11 @@ export function NetWorthCard({ summary, loading }: { summary?: Summary; loading?
         <span className="min-w-0 flex-1">
           <span className="block text-xs font-medium uppercase tracking-wide text-muted">Liabilities</span>
           <span className="mt-1 block text-xl font-semibold tracking-tight text-loss-ink">
-            {summary.liabilities ? <Money value={summary.liabilities.value} /> : <span className="text-sm text-muted">Not reported</span>}
+            {summary.liabilities || summary.manualLiabilities ? (
+              <Money value={(summary.liabilities?.value ?? 0) + (summary.manualLiabilities?.total ?? 0)} />
+            ) : (
+              <span className="text-sm text-muted">Not reported</span>
+            )}
           </span>
         </span>
         <ChevronRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />

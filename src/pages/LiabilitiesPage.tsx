@@ -1,8 +1,10 @@
 import { CreditCard, Landmark, Scale } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { ManualLiabilitiesCard } from '@/components/ManualLiabilities';
 import { Money } from '@/components/Money';
 import { LoadError, NoData, Unavailable } from '@/components/states';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -58,12 +60,19 @@ function ItemsTable({ items, kind }: { items: Liability[]; kind: Liability['kind
       <TableBody>
         {items.map((l) => (
           <TableRow key={l.id}>
-            <TableCell className="font-medium">{l.name}</TableCell>
+            <TableCell className="font-medium">
+              {l.name}
+              {l.source === 'manual' && <Badge variant="brand" className="ml-2 px-1.5 py-0 text-[10px]">Manual</Badge>}
+            </TableCell>
             <TableCell className={cn(!l.detail && 'italic text-muted')}>{l.detail ?? 'Not specified'}</TableCell>
             {!loan && <TableCell><DueBadge date={l.dueDate} /></TableCell>}
             <TableCell className="text-right font-medium"><Money value={l.amount} /></TableCell>
           </TableRow>
         ))}
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={loan ? 2 : 3} className="text-right text-xs font-semibold uppercase tracking-wide text-muted">Total</TableCell>
+          <TableCell className="text-right font-semibold"><Money value={items.reduce((a, l) => a + (l.amount ?? 0), 0)} /></TableCell>
+        </TableRow>
       </TableBody>
     </Table>
   );
@@ -74,26 +83,39 @@ export function LiabilitiesPage() {
   if (error) return <LoadError error={error} />;
   if (isLoading || !data) return <Skeleton className="h-72 w-full" />;
   if (!data.available) {
-    return data.reason?.startsWith('No data') ? <NoData reason={data.reason} /> : <Alert variant="warning" title="Liabilities unavailable">{data.reason}</Alert>;
+    return (
+      <>
+        {data.reason?.startsWith('No data') ? <NoData reason={data.reason} /> : <Alert variant="warning" title="Liabilities unavailable">{data.reason}</Alert>}
+        <ManualLiabilitiesCard />
+      </>
+    );
   }
 
   const loans = data.items.filter((i) => i.kind === 'loan');
   const cards = data.items.filter((i) => i.kind === 'credit_card');
+  const manualCount = data.items.filter((i) => i.source === 'manual').length;
+  // Compare INDmoney's own total with INDmoney's own rows; your entries are added on top of both.
   const mismatch =
-    data.total != null && data.itemsTotal != null && Math.abs(data.total - data.itemsTotal) > 1;
+    data.reportedTotal != null && data.reportedItemsTotal != null && Math.abs(data.reportedTotal - data.reportedItemsTotal) > 1;
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   return (
     <>
-      <p className="text-sm text-muted">As reported by INDmoney · {formatDateTime(data.asOf)}</p>
+      {data.asOf && <p className="text-sm text-muted">As reported by INDmoney · {formatDateTime(data.asOf)}</p>}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Total liabilities" icon={<Scale />} value={data.total} hint={`${data.items.length} account${data.items.length === 1 ? '' : 's'}`} />
-        <Stat label="Loans" icon={<Landmark />} value={data.loansTotal} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
-        <Stat label="Credit card dues" icon={<CreditCard />} value={data.creditCardsTotal} hint={`${cards.length} card${cards.length === 1 ? '' : 's'}`} />
+        <Stat
+          label="Total liabilities"
+          icon={<Scale />}
+          value={data.total}
+          hint={manualCount ? `${count(data.items.length, 'account')} · incl. ${formatINR(data.manualTotal, { whole: true })} added by you` : count(data.items.length, 'account')}
+        />
+        <Stat label="Loans" icon={<Landmark />} value={data.loansTotal} hint={count(loans.length, 'loan')} />
+        <Stat label="Credit card dues" icon={<CreditCard />} value={data.creditCardsTotal} hint={count(cards.length, 'card')} />
       </div>
 
       {mismatch && (
-        <Alert variant="warning" title="Listed accounts don't add up to the reported total">
-          Accounts below sum to {formatINR(data.itemsTotal)}, while INDmoney reports {formatINR(data.total)}. Some accounts may be missing a balance.
+        <Alert variant="warning" title="INDmoney's accounts don't add up to its reported total">
+          INDmoney's accounts sum to {formatINR(data.reportedItemsTotal)}, while it reports {formatINR(data.reportedTotal)}. Some accounts may be missing a balance.
         </Alert>
       )}
 
@@ -102,7 +124,7 @@ export function LiabilitiesPage() {
           <CardTitle>Loans</CardTitle>
           <CardDescription>Outstanding balance per loan</CardDescription>
         </CardHeader>
-        <CardContent>{loans.length ? <ItemsTable items={loans} kind="loan" /> : <Unavailable>No loans reported.</Unavailable>}</CardContent>
+        <CardContent>{loans.length ? <ItemsTable items={loans} kind="loan" /> : <Unavailable>No loans.</Unavailable>}</CardContent>
       </Card>
 
       <Card>
@@ -110,8 +132,10 @@ export function LiabilitiesPage() {
           <CardTitle>Credit cards</CardTitle>
           <CardDescription>Current amount due and due date</CardDescription>
         </CardHeader>
-        <CardContent>{cards.length ? <ItemsTable items={cards} kind="credit_card" /> : <Unavailable>No credit cards reported.</Unavailable>}</CardContent>
+        <CardContent>{cards.length ? <ItemsTable items={cards} kind="credit_card" /> : <Unavailable>No credit cards.</Unavailable>}</CardContent>
       </Card>
+
+      <ManualLiabilitiesCard />
     </>
   );
 }

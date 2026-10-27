@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type GoalInput, type GoalsResponse, type ManualInvestmentInput } from '@/lib/api';
+import { api, type GoalInput, type GoalsResponse, type ManualInvestmentInput, type ManualLiabilityInput } from '@/lib/api';
 
 export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: api.summary });
 export const useHoldings = () => useQuery({ queryKey: ['holdings'], queryFn: api.holdings });
@@ -86,4 +86,21 @@ export function useSaveManualInvestment() {
 export function useDeleteManualInvestment() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: api.deleteManualInvestment, onSuccess: () => qc.invalidateQueries() });
+}
+
+export const useManualLiabilities = () => useQuery({ queryKey: ['manualLiabilities'], queryFn: api.manualLiabilities });
+
+/** Saving a debt changes the Liabilities totals and the Dashboard, so reload everything. */
+export function useSaveManualLiability() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, liability }: { id?: number; liability: ManualLiabilityInput }) =>
+      id ? api.updateManualLiability(id, liability) : api.createManualLiability(liability),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useDeleteManualLiability() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.deleteManualLiability, onSuccess: () => qc.invalidateQueries() });
 }

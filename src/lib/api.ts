@@ -46,6 +46,8 @@ export interface Summary {
   dayChangeCoverage?: number;
   /** Hand-entered investments included in the totals (INDmoney's net worth does not include them). */
   manual?: { count: number; currentValue: number };
+  /** Debts you added; the dashboard adds these to INDmoney's liabilities. */
+  manualLiabilities?: { count: number; total: number };
   liabilities: { value: number; source: string } | null;
 }
 
@@ -87,18 +89,38 @@ export interface PerformanceResponse extends Envelope {
 
 export interface Liability {
   id: string;
-  kind: 'loan' | 'credit_card';
+  kind: 'loan' | 'credit_card' | 'other';
   name: string;
   detail: string | null;
   amount: number | null;
   dueDate: string | null;
+  /** 'manual' for debts you added; absent means INDmoney reported it. */
+  source?: 'manual';
+  manualId?: number;
+}
+export type ManualLiabilityKind = 'loan' | 'credit_card' | 'other';
+export interface ManualLiabilityInput {
+  name: string;
+  kind: ManualLiabilityKind;
+  lender: string | null;
+  amount: number;
+  dueDate: string | null;
+}
+export interface ManualLiability extends ManualLiabilityInput {
+  id: number;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface LiabilitiesResponse extends Envelope {
   source?: 'reported_by_indmoney';
   total?: number | null;
   loansTotal?: number | null;
   creditCardsTotal?: number | null;
-  itemsTotal?: number | null;
+  /** Combined totals above include your own entries; these keep the sources apart. */
+  otherTotal?: number | null;
+  reportedTotal?: number | null;
+  reportedItemsTotal?: number | null;
+  manualTotal?: number;
   items: Liability[];
 }
 
@@ -257,6 +279,12 @@ export const api = {
   updateManualInvestment: (id: number, m: ManualInvestmentInput) =>
     request<ManualInvestment>(`/investments/manual/${id}`, { method: 'PUT', body: JSON.stringify(m) }),
   deleteManualInvestment: (id: number) => request<null>(`/investments/manual/${id}`, { method: 'DELETE' }),
+  manualLiabilities: () => request<{ liabilities: ManualLiability[] }>('/liabilities/manual'),
+  createManualLiability: (m: ManualLiabilityInput) =>
+    request<ManualLiability>('/liabilities/manual', { method: 'POST', body: JSON.stringify(m) }),
+  updateManualLiability: (id: number, m: ManualLiabilityInput) =>
+    request<ManualLiability>(`/liabilities/manual/${id}`, { method: 'PUT', body: JSON.stringify(m) }),
+  deleteManualLiability: (id: number) => request<null>(`/liabilities/manual/${id}`, { method: 'DELETE' }),
   goals: () => request<GoalsResponse>('/goals'),
   createGoal: (g: GoalInput) => request<GoalProgress>('/goals', { method: 'POST', body: JSON.stringify(g) }),
   updateGoal: (id: number, g: GoalInput) => request<GoalProgress>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(g) }),

@@ -10,7 +10,7 @@ The web app for PaisaTrack: a read-only INDmoney portfolio dashboard. *Track tod
 - **Dashboard:** net worth and liabilities, investment totals, allocation donut (with a *Financial assets only* switch), goals progress, portfolio value over time (sync history with zoom: buttons, drag-to-zoom, an overview slider and a fit-to-values axis; or a what-if projection for 1, 2, 5 and 10 years at a return and monthly amount you choose), top holdings
 - **Investments:** manual investments (add, edit, delete) and totals by asset class
 - **Holdings:** KPI cards (value, invested, unrealized gain/loss, day change), filters by asset class, account and performance, sort, list or card view, pagination; avg and current price are derived from INDmoney's totals ÷ units
-- **Liabilities:** loans and credit card dues as reported by INDmoney
+- **Liabilities:** loans and credit card dues from INDmoney, plus your own (Add liability), all summed in the totals
 - **Goals:** goals counting asset types and/or specific holdings, with on-track status, on/off switch, close and reopen
 - **Data Connections:** INDmoney sign-in, connection test, refresh and sync warnings; Upstox status, token expiry, test and setup steps
 
@@ -30,7 +30,7 @@ Brand colours are CSS variables in `src/index.css`. Primary navy `#101828`, prim
 ## Tests
 
 ```bash
-npm test           # Vitest + Testing Library, 52 tests
+npm test           # Vitest + Testing Library, 54 tests
 npm run build      # type-check and production build
 ```
 
