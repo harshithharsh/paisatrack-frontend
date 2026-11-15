@@ -287,7 +287,7 @@ export function GoalsPage() {
 
   return (
     // On large screens the page fills the window above the footer; the goals card scrolls inside.
-    <div className="space-y-4 lg:flex lg:h-[calc(100dvh-10.25rem)] lg:flex-col lg:gap-3 lg:space-y-0">
+    <div className="space-y-4 lg:flex lg:min-h-0 lg:flex-1 lg:basis-0 lg:flex-col lg:gap-3 lg:space-y-0">
       <div className="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-4">
         <Tile icon={<Target />} label="Goals" sub={`${onTrack} on track · ${behind} behind`}>{tracked.length} active</Tile>
         <Tile icon={<CalendarClock />} label="Total target" tone="blue">{formatINR(sum(tracked.map((g) => g.targetAmount)), { whole: true })}</Tile>

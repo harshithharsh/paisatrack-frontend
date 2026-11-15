@@ -101,7 +101,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const { data } = useConnection();
 
   return (
-    <div className="min-h-screen">
+    // A full-height column, so the footer sits at the bottom of the window even when a page is short.
+    <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-40 h-16 border-b border-border bg-surface/95 backdrop-blur">
         <div className="flex h-full items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
@@ -109,8 +110,9 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <Sidebar />
-      <div className="pb-16 sm:pb-0 sm:pl-16">
-        <main className={cn(CONTAINER, 'space-y-6 py-6')}>
+      <div className="flex flex-1 flex-col pb-16 sm:pb-0 sm:pl-16">
+        {/* Pages that fill the window on large screens (lg:flex-1 lg:basis-0) take whatever height is left here. */}
+        <main className={cn(CONTAINER, 'flex flex-1 flex-col gap-6 py-6')}>
           {/* The page name isn't shown (the highlighted sidebar icon already says it) but stays for screen readers. */}
           <h1 className="sr-only">{TITLES[pathname] ?? 'Dashboard'}</h1>
           {data?.dataSource === 'mock' && (
@@ -122,7 +124,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {children}
         </main>
         {/* Room on the right for the floating assistant button. */}
-        <Footer className={cn(CONTAINER, 'pr-20 sm:pr-24')} />
+        <Footer className={cn(CONTAINER, 'shrink-0 pr-20 sm:pr-24')} />
       </div>
       <AssistantChat />
     </div>

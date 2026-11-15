@@ -271,7 +271,7 @@ export function InvestmentsPage() {
 
   return (
     // On large screens the page fills the window above the footer; the left card scrolls inside.
-    <div className="space-y-4 lg:flex lg:h-[calc(100dvh-10.25rem)] lg:flex-col lg:gap-3 lg:space-y-0">
+    <div className="space-y-4 lg:flex lg:min-h-0 lg:flex-1 lg:basis-0 lg:flex-col lg:gap-3 lg:space-y-0">
       {/* The same four tiles as Holdings, for the asset classes in view. */}
       <div className="shrink-0">{holdings.isLoading ? <Skeleton className="h-16 w-full" /> : <HoldingsKpis s={totals} />}</div>
 

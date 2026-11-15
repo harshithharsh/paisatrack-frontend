@@ -351,7 +351,7 @@ export function HoldingsPage() {
 
   return (
     // On large screens the page fills the window above the footer and the table scrolls inside its card.
-    <div className="space-y-4 lg:flex lg:h-[calc(100dvh-10.25rem)] lg:flex-col lg:gap-3 lg:space-y-0">
+    <div className="space-y-4 lg:flex lg:min-h-0 lg:flex-1 lg:basis-0 lg:flex-col lg:gap-3 lg:space-y-0">
       {/* The tiles follow the search and filters: they add up exactly the holdings in the list. */}
       <div className="shrink-0">{data ? <HoldingsKpis s={tiles} /> : <Skeleton className="h-20 w-full" />}</div>
 

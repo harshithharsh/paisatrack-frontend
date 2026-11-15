@@ -197,7 +197,7 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
   // On large screens the page fills the window below the header and never scrolls itself: the two
   // cards stretch to the remaining height and scroll inside when their content is taller.
   return (
-    <div className="space-y-4 lg:flex lg:h-[calc(100dvh-9.75rem)] lg:flex-col">
+    <div className="space-y-4 lg:flex lg:min-h-0 lg:flex-1 lg:basis-0 lg:flex-col">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3 sm:gap-x-6">
         <div className="order-1 flex items-center gap-1" role="group" aria-label="Month">
           <Button size="icon" variant="ghost" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft /></Button>
