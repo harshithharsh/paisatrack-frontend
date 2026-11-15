@@ -7,7 +7,7 @@ import { UpstoxCard } from '@/components/UpstoxCard';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useConnection } from '@/hooks/usePortfolio';
 import { api } from '@/lib/api';
@@ -61,7 +61,6 @@ export function ConnectionsPage() {
         <CardHeader className="flex-row items-start justify-between gap-4">
           <div>
             <CardTitle>{data.provider}</CardTitle>
-            <CardDescription>Read-only access to your INDmoney portfolio through INDmoney's MCP server.</CardDescription>
           </div>
           <Badge variant={STATUS_META[data.status].variant}>{STATUS_META[data.status].label}</Badge>
         </CardHeader>

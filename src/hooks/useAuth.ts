@@ -1,0 +1,24 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, type AuthState } from '@/lib/api';
+
+export const AUTH_KEY = ['auth'];
+
+/** Whether a login exists, whether this browser is signed in, and the name to show. */
+export const useAuth = () => useQuery({ queryKey: AUTH_KEY, queryFn: api.auth, staleTime: 5 * 60_000, retry: false });
+
+function useAuthChange<V>(fn: (v: V) => Promise<AuthState>, clear = false) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (state) => {
+      // Signing out drops everything loaded for the previous session; signing in reloads it.
+      qc.setQueryData(AUTH_KEY, state);
+      const others = { predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] !== 'auth' };
+      if (clear) qc.removeQueries(others);
+      else qc.invalidateQueries(others);
+    },
+  });
+}
+export const useCreateLogin = () => useAuthChange((v: { name: string; password: string }) => api.createLogin(v.name, v.password));
+export const useLogIn = () => useAuthChange((password: string) => api.logIn(password));
+export const useLogOut = () => useAuthChange<void>(() => api.logOut(), true);

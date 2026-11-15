@@ -26,6 +26,19 @@ describe('<LiabilitiesPage>', () => {
     expect(screen.getByText('Not specified')).toBeInTheDocument();
     expect(screen.getByText('Card B')).toBeInTheDocument();
     expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
+  });
+
+  it('says a card with nothing due has no bill, rather than an unavailable date', async () => {
+    renderWith({
+      available: true, dataSource: 'indmoney', asOf: '2026-11-07T04:00:00Z', source: 'reported_by_indmoney',
+      total: 0, loansTotal: 0, creditCardsTotal: 0, itemsTotal: 0,
+      items: [
+        { id: 'c', kind: 'credit_card', name: 'Paid Card', detail: null, amount: 0, dueDate: null },
+        { id: 'd', kind: 'credit_card', name: 'Unknown Card', detail: null, amount: null, dueDate: null },
+      ],
+    });
+    expect(await screen.findByText('No bill due')).toBeInTheDocument();
+    expect(screen.getByText('Unknown Card').closest('tr')).toHaveTextContent('Unavailable');
     expect(screen.queryByText(/don't add up/)).not.toBeInTheDocument();
   });
 
@@ -48,18 +61,23 @@ describe('manual liabilities on the Liabilities page', () => {
       reportedTotal: 1200000, reportedItemsTotal: 1200000, manualTotal: 320000,
       items: [
         { id: 'a', kind: 'loan', name: 'Union Bank of India', detail: null, amount: 1180000, dueDate: null },
-        { id: 'manual-1', kind: 'loan', name: 'Car loan', detail: 'SBI', amount: 320000, dueDate: null, source: 'manual', manualId: 1 },
+        { id: 'manual-1', kind: 'loan', name: 'Car loan', detail: 'SBI', amount: 320000, dueDate: null, source: 'manual', manualId: 1, status: 'closing_soon', statusKey: 'manual:1' },
         { id: 'b', kind: 'credit_card', name: 'Card B', detail: 'Gold', amount: 20000, dueDate: '2099-01-01' },
       ],
     };
     renderWith(body);
     expect(await screen.findByText('Car loan')).toBeInTheDocument();
     expect(screen.getByText('Manual')).toBeInTheDocument();
-    expect(screen.getByText(/incl. ₹3,20,000 added by you/)).toBeInTheDocument();
+    expect(screen.queryByText(/added by you/)).not.toBeInTheDocument();
     // Loans table total = 11,80,000 + 3,20,000
     expect(screen.getAllByText('₹15,00,000.00').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/don't add up/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Add liability/ })).toBeInTheDocument();
+    // Your own status per loan; rows without one (none sent) show a dash.
+    expect(screen.getByText('Closing soon')).toBeInTheDocument();
+    // The status is shown in the table and changed in the loan's dialog, not in the row.
+    expect(screen.queryByRole('combobox', { name: 'Status of Car loan' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument();
   });
 });
 

@@ -1,87 +1,168 @@
-import { Archive, ChevronDown, ChevronUp, Pencil, Plus, RotateCcw, Target, Trash2 } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Archive, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, Pencil, Plus, RotateCcw, Target, Trash2, Wallet } from 'lucide-react';
+import { useState } from 'react';
 import { GoalForm } from '@/components/GoalForm';
 import { GoalMeter, GoalStatusBadge, GOAL_STATUS, paceNote, pctLabel } from '@/components/GoalProgress';
 import { LoadError } from '@/components/states';
+import { Tile } from '@/components/SummaryCards';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useCloseGoal, useDeleteGoal, useGoals, useReopenGoal, useSaveGoal, useToggleGoal } from '@/hooks/usePortfolio';
-import type { GoalProgress } from '@/lib/api';
-import { formatDate, formatDateTime, formatINR } from '@/lib/format';
+import type { GoalProgress, GoalsResponse } from '@/lib/api';
+import { formatDate, formatDateTime, formatINR, formatINRCompact } from '@/lib/format';
 import { cn } from '@/lib/utils';
+
+/** Short money for tiles: ₹92K, ₹1.5L. */
+const short = (n: number) => formatINRCompact(n).replace('.0K', 'K').replace('.0L', 'L').replace('.0Cr', 'Cr');
+const monthYear = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+
+/** A goal as a tile, like an asset class on Investments: open it with its title; switch, edit and delete in the corner. */
+function GoalTile({ goal, onOpen, onEdit, onDelete }: { goal: GoalProgress; onOpen: () => void; onEdit: () => void; onDelete: () => void }) {
+  const toggle = useToggleGoal();
+  const paused = goal.status === 'paused';
+  const payoff = goal.kind === 'payoff';
+  return (
+    <li className={cn('flex flex-col gap-1.5 rounded-xl border border-border bg-surface px-3 py-2.5', paused && 'bg-background/60')}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={`Open ${goal.name}`}
+            title={`Open ${goal.name}`}
+            className="group/open -mx-1 flex max-w-full items-center gap-0.5 rounded-md px-1 text-left text-sm font-medium hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            <span className="truncate">{goal.name}</span>
+            <ChevronRight className="size-4 shrink-0 text-muted transition-transform group-hover/open:translate-x-0.5 group-hover/open:text-brand-ink" aria-hidden />
+          </button>
+          <p className="truncate text-xs text-muted tabular">
+            {payoff ? 'Pay off' : goal.kind === 'receive' ? 'Receive' : 'Target'} {short(goal.targetAmount)} · {monthYear(goal.targetDate)}
+          </p>
+        </div>
+        <span className="flex shrink-0 items-center">
+          <Switch
+            checked={goal.enabled}
+            onChange={(enabled) => toggle.mutate({ id: goal.id, enabled })}
+            label={goal.enabled ? `Switch off ${goal.name}` : `Switch on ${goal.name}`}
+            className="mr-1"
+          />
+          <IconButton label={`Edit ${goal.name}`} icon={<Pencil />} variant="ghost" className="size-7 text-muted" onClick={onEdit} />
+          <IconButton label={`Delete ${goal.name}`} icon={<Trash2 />} variant="ghost" className="size-7 text-muted hover:text-loss-ink" onClick={onDelete} />
+        </span>
+      </div>
+      <div className={cn('flex items-center justify-between gap-2', paused && 'opacity-60')}>
+        <GoalStatusBadge status={goal.status} />
+        <span className={cn('text-lg font-semibold leading-tight tabular', GOAL_STATUS[goal.status].text)}>{pctLabel(goal.progressPct)}</span>
+      </div>
+      <div className={cn(paused && 'opacity-60')}><GoalMeter goal={goal} size="sm" /></div>
+      <p className={cn('flex justify-between gap-2 whitespace-nowrap text-xs text-muted tabular', paused && 'opacity-60')}>
+        <span className="truncate">{goal.currentAmount === null ? '—' : short(goal.currentAmount)} of {short(goal.targetAmount)} {payoff ? 'paid' : goal.kind === 'receive' ? 'received' : 'saved'}</span>
+        {goal.monthlyNeeded !== null && <span className="shrink-0 text-ink">{short(goal.monthlyNeeded)}/mo</span>}
+      </p>
+    </li>
+  );
+}
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium tabular">{children}</dd>
+    <div className="rounded-lg border border-border px-3 py-2">
+      <dt className="text-[0.6875rem] text-muted">{label}</dt>
+      <dd className="text-sm font-semibold tabular">{children}</dd>
     </div>
   );
 }
 
-/** Brings its content into view when it first appears (e.g. an edit form opened further down the page). */
-function ScrollIntoView({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-  }, []);
-  return <div ref={ref} className="scroll-mt-20">{children}</div>;
+/** A pay-off goal's linked Budget lines: does the planned EMI cover what the goal needs each month? */
+function BudgetLink({ goal }: { goal: GoalProgress }) {
+  const b = goal.budget!;
+  const needed = goal.monthlyNeeded;
+  const gap = needed === null ? null : Math.round(b.planned - needed);
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+      <span>
+        Budget <span className="font-semibold tabular">{formatINR(b.planned, { whole: true })}</span>/mo
+        <span className="text-muted"> · {b.lines.map((l) => l.name).join(', ')} · {formatINR(b.paidThisMonth, { whole: true })} paid this month</span>
+      </span>
+      {gap !== null && (
+        <span className={cn('text-xs font-medium tabular', gap >= 0 ? 'text-gain-ink' : 'text-loss-ink')}>
+          {gap >= 0 ? `Covers it (+${formatINR(gap, { whole: true })})` : `${formatINR(-gap, { whole: true })}/mo short`}
+        </span>
+      )}
+    </div>
+  );
 }
 
-function GoalCard({ goal, onEdit, editing = false }: { goal: GoalProgress; onEdit: () => void; editing?: boolean }) {
-  const del = useDeleteGoal();
-  const close = useCloseGoal();
-  const toggle = useToggleGoal();
-  const [confirming, setConfirming] = useState(false);
-  const note = paceNote(goal);
-  const paused = goal.status === 'paused';
+/** A receive goal month by month: what was due and what came in. Months that haven't come yet are left blank. */
+function ReceiveSchedule({ goal }: { goal: GoalProgress }) {
+  const rows = goal.schedule!;
+  const label = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
   return (
-    <Card className={cn(paused && 'bg-background/60', editing && 'ring-2 ring-brand/30')}>
-      <CardContent className="space-y-4 pt-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-base font-semibold">{goal.name}</h3>
-              <GoalStatusBadge status={goal.status} />
-            </div>
-            <p className="mt-1 text-sm text-muted">Target {formatINR(goal.targetAmount, { whole: true })} by {formatDate(goal.targetDate)}</p>
-          </div>
-          <div className="flex items-center gap-1">
-            <Switch
-              checked={goal.enabled}
-              onChange={(enabled) => toggle.mutate({ id: goal.id, enabled })}
-              label={goal.enabled ? `Switch off ${goal.name}` : `Switch on ${goal.name}`}
-              className="mr-2"
-            />
-            {confirming ? (
-              <>
-                <span className="mr-1 text-sm text-muted">Delete this goal?</span>
-                <Button size="sm" variant="destructive" disabled={del.isPending} onClick={() => del.mutate(goal.id)}>Delete</Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Keep</Button>
-              </>
-            ) : (
-              <>
-                <Button size="icon" variant="ghost" aria-label={`Edit ${goal.name}`} aria-expanded={editing} onClick={onEdit} disabled={editing}><Pencil /></Button>
-                <Button size="icon" variant="ghost" aria-label={`Delete ${goal.name}`} onClick={() => setConfirming(true)}><Trash2 /></Button>
-              </>
-            )}
-          </div>
-        </div>
+    <div className="overflow-hidden rounded-lg border border-border">
+      <table className="w-full text-sm" aria-label="Month by month">
+        <thead className="bg-background shadow-[inset_0_-1px_0_var(--color-border)]">
+          <tr className="text-xs font-semibold text-ink">
+            <th scope="col" className="px-3 py-2 text-left">Month</th>
+            <th scope="col" className="px-3 py-2 text-right">Due</th>
+            <th scope="col" className="px-3 py-2 text-right">Received</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {rows.map((r) => (
+            <tr key={r.month} className={cn(r.received === null && 'text-muted')}>
+              <td className="px-3 py-1.5">{label(r.month)}</td>
+              <td className="px-3 py-1.5 text-right tabular">{formatINR(r.planned, { whole: true })}</td>
+              <td className={cn('px-3 py-1.5 text-right font-medium tabular', r.received !== null && (r.received >= r.planned ? 'text-gain-ink' : r.received > 0 ? 'text-warn-ink' : 'text-loss-ink'))}>
+                {r.received === null ? '' : formatINR(r.received, { whole: true })}
+              </td>
+            </tr>
+          ))}
+          <tr className="bg-background/60 font-semibold">
+            <td className="px-3 py-1.5 text-xs uppercase tracking-wide text-muted">Total</td>
+            <td className="px-3 py-1.5 text-right tabular">{formatINR(goal.targetAmount, { whole: true })}</td>
+            <td className="px-3 py-1.5 text-right tabular">{formatINR(goal.currentAmount, { whole: true })}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
-        {paused && (
-          <p className="rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted">
-            Switched off. This goal isn't shown on the Dashboard and has no pace or monthly target. Switch it on to resume.
+/** One goal opened in place of the tiles: the numbers, what counts toward it, and its budget link. */
+function GoalDetail({ goal, onBack, onEdit }: { goal: GoalProgress; onBack: () => void; onEdit: () => void }) {
+  const close = useCloseGoal();
+  const payoff = goal.kind === 'payoff';
+  const receive = goal.kind === 'receive';
+  const note = paceNote(goal);
+  return (
+    <>
+      <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border py-3">
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={`Back to goals from ${goal.name}`}
+            className="-mx-1 flex items-center gap-0.5 rounded-md px-1 text-sm font-semibold hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            <ChevronLeft className="size-4 text-muted" aria-hidden /> {goal.name}
+          </button>
+          <p className="ml-4 text-xs text-muted tabular">
+            {payoff ? 'Pay off' : receive ? 'Receive' : 'Target'} {formatINR(goal.targetAmount, { whole: true })} by {formatDate(goal.targetDate)}
           </p>
-        )}
-        {toggle.error && <p className="text-sm text-loss-ink">{toggle.error.message}</p>}
-
-        <div className={cn(paused && 'opacity-60')}>
+        </div>
+        <span className="flex items-center gap-2">
+          <GoalStatusBadge status={goal.status} />
+          <IconButton label={`Edit ${goal.name}`} icon={<Pencil />} variant="outline" className="size-8" onClick={onEdit} />
+        </span>
+      </CardHeader>
+      <CardContent className="space-y-4 pt-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <div>
           <div className="mb-1.5 flex items-baseline justify-between text-sm">
-            <span className="tabular"><span className="font-semibold">{formatINR(goal.currentAmount, { whole: true })}</span> saved</span>
+            <span className="tabular"><span className="font-semibold">{formatINR(goal.currentAmount, { whole: true })}</span> {payoff ? 'paid off' : receive ? 'received' : 'saved'}</span>
             <span className={cn('font-semibold tabular', GOAL_STATUS[goal.status].text)}>{pctLabel(goal.progressPct)}</span>
           </div>
           <GoalMeter goal={goal} />
@@ -89,41 +170,34 @@ function GoalCard({ goal, onEdit, editing = false }: { goal: GoalProgress; onEdi
         </div>
 
         {goal.status === 'achieved' && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gain-soft px-4 py-3">
-            <p className="text-sm text-gain-ink">
-              <span className="font-semibold">Target reached.</span> Close the goal to record it as done and take it off the Dashboard.
-            </p>
-            <Button size="sm" onClick={() => close.mutate(goal.id)} disabled={close.isPending}>
-              <Archive /> {close.isPending ? 'Closing…' : 'Close goal'}
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gain-soft px-3 py-2">
+            <p className="text-sm font-medium text-gain-ink">Target reached.</p>
+            <Button size="sm" onClick={() => close.mutate(goal.id)} disabled={close.isPending}><Archive /> {close.isPending ? 'Closing…' : 'Close goal'}</Button>
           </div>
         )}
         {close.error && <p className="text-sm text-loss-ink">{close.error.message}</p>}
 
-        <dl className={cn('grid grid-cols-2 gap-4 sm:grid-cols-3', paused && 'opacity-60')}>
-          <Stat label="Still needed">{formatINR(goal.remainingAmount, { whole: true })}</Stat>
-          <Stat label="Time left">{goal.monthsLeft === null ? '—' : goal.monthsLeft === 0 ? 'Target date passed' : `${goal.monthsLeft} month${goal.monthsLeft === 1 ? '' : 's'}`}</Stat>
-          <Stat label="Monthly to reach it">{goal.monthlyNeeded === null ? '—' : formatINR(goal.monthlyNeeded, { whole: true })}</Stat>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Stat label={payoff ? 'Still owed' : receive ? 'Still to come' : 'Still needed'}>{formatINR(goal.remainingAmount, { whole: true })}</Stat>
+          <Stat label="Time left">{goal.monthsLeft === null ? '—' : goal.monthsLeft === 0 ? 'Date passed' : `${goal.monthsLeft} month${goal.monthsLeft === 1 ? '' : 's'}`}</Stat>
+          <Stat label={receive ? 'Each month' : 'Monthly needed'}>{goal.monthlyNeeded === null ? '—' : formatINR(goal.monthlyNeeded, { whole: true })}</Stat>
         </dl>
-        <p className="text-xs text-muted">
-          Pace measured from {formatINR(goal.startAmount, { whole: true })} on {formatDate(goal.startDate)}. Monthly amount assumes no returns.
-        </p>
+        {payoff && goal.budget && <BudgetLink goal={goal} />}
+        {receive && goal.schedule && <ReceiveSchedule goal={goal} />}
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted">Counts:</span>
-          {goal.assetTypes.map((t) => (
-            <Badge key={t} variant={goal.missingAssetTypes.includes(t) ? 'warning' : 'neutral'}>{t}</Badge>
-          ))}
-          {goal.holdings.map((h) => (
-            <Badge key={h.key} variant={goal.missingHoldings.includes(h.name) ? 'warning' : 'brand'} title={h.assetType}>{h.name}</Badge>
-          ))}
+          <span className="text-xs text-muted">{payoff ? 'Debts:' : receive ? 'Budget line:' : 'Counts:'}</span>
+          {receive && goal.budget?.lines.map((l) => <Badge key={l.id} variant="neutral">{l.name}</Badge>)}
+          {goal.liabilities.map((l) => <Badge key={l.key} variant={goal.missingLiabilities.includes(l.name) ? 'warning' : 'neutral'}>{l.name}</Badge>)}
+          {goal.assetTypes.map((t) => <Badge key={t} variant={goal.missingAssetTypes.includes(t) ? 'warning' : 'neutral'}>{t}</Badge>)}
+          {goal.holdings.map((h) => <Badge key={h.key} variant={goal.missingHoldings.includes(h.name) ? 'warning' : 'brand'} title={h.assetType}>{h.name}</Badge>)}
         </div>
+        {goal.missingLiabilities.length > 0 && <p className="text-xs text-warn-ink">Counted as cleared: {goal.missingLiabilities.join(', ')}.</p>}
         {[...goal.missingAssetTypes, ...goal.missingHoldings].length > 0 && (
-          <p className="text-xs text-warn-ink">Not in your latest sync, so counted as ₹0: {[...goal.missingAssetTypes, ...goal.missingHoldings].join(', ')}.</p>
+          <p className="text-xs text-warn-ink">Not in the latest sync (₹0): {[...goal.missingAssetTypes, ...goal.missingHoldings].join(', ')}.</p>
         )}
-        {del.error && <p className="text-sm text-loss-ink">{del.error.message}</p>}
       </CardContent>
-    </Card>
+    </>
   );
 }
 
@@ -132,26 +206,23 @@ function ClosedGoalRow({ goal }: { goal: GoalProgress }) {
   const del = useDeleteGoal();
   const [confirming, setConfirming] = useState(false);
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+    <li className="flex flex-wrap items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">
-        <p className="flex items-center gap-2 font-medium">
-          <span className="truncate">{goal.name}</span> <GoalStatusBadge status="closed" />
-        </p>
-        <p className="mt-0.5 text-sm text-muted tabular">
+        <p className="truncate text-sm font-medium">{goal.name}</p>
+        <p className="text-xs text-muted tabular">
           {formatINR(goal.closedAmount, { whole: true })} of {formatINR(goal.targetAmount, { whole: true })} ({pctLabel(goal.progressPct)}) · closed {formatDateTime(goal.closedAt)}
         </p>
       </div>
       <div className="flex items-center gap-1">
         {confirming ? (
           <>
-            <span className="mr-1 text-sm text-muted">Delete permanently?</span>
             <Button size="sm" variant="destructive" onClick={() => del.mutate(goal.id)} disabled={del.isPending}>Delete</Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Keep</Button>
           </>
         ) : (
           <>
             <Button size="sm" variant="outline" onClick={() => reopen.mutate(goal.id)} disabled={reopen.isPending}><RotateCcw /> Reopen</Button>
-            <Button size="icon" variant="ghost" aria-label={`Delete ${goal.name}`} onClick={() => setConfirming(true)}><Trash2 /></Button>
+            <IconButton label={`Delete ${goal.name}`} icon={<Trash2 />} variant="ghost" className="size-8" onClick={() => setConfirming(true)} />
           </>
         )}
       </div>
@@ -159,10 +230,47 @@ function ClosedGoalRow({ goal }: { goal: GoalProgress }) {
   );
 }
 
+function DeleteGoalDialog({ goal, onClose }: { goal: GoalProgress; onClose: () => void }) {
+  const del = useDeleteGoal();
+  return (
+    <Dialog title={`Delete “${goal.name}”?`} onClose={onClose} className="max-w-md">
+      <p className="text-sm text-muted">This removes the goal for good. To keep a record instead, close it once it is reached.</p>
+      {del.error && <p className="mt-2 text-sm text-loss-ink" role="alert">{del.error.message}</p>}
+      <div className="mt-4 flex justify-end gap-2 border-t border-border pt-3">
+        <Button size="sm" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button size="sm" variant="destructive" disabled={del.isPending} onClick={() => del.mutate(goal.id, { onSuccess: onClose })}>
+          {del.isPending ? 'Deleting…' : 'Delete'}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+function GoalFormDialog({ data, goal, onClose }: { data: GoalsResponse; goal?: GoalProgress; onClose: () => void }) {
+  const save = useSaveGoal();
+  return (
+    <Dialog title={goal ? `Edit “${goal.name}”` : 'New goal'} onClose={onClose} className="max-w-3xl">
+      <GoalForm
+        initial={goal}
+        available={data.availableAssetTypes}
+        availableHoldings={data.availableHoldings}
+        availableLiabilities={data.availableLiabilities}
+        availableBudgetLines={data.availableBudgetLines}
+        submitting={save.isPending}
+        serverError={save.error?.message ?? null}
+        onCancel={onClose}
+        onSubmit={(g) => save.mutate({ id: goal?.id, goal: g }, { onSuccess: onClose })}
+      />
+    </Dialog>
+  );
+}
+
+/** Goals laid out like Investments: four summary tiles, a tile per goal (open it for detail), add and edit in dialogs. */
 export function GoalsPage() {
   const { data, isLoading, error } = useGoals();
-  const save = useSaveGoal();
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [form, setForm] = useState<{ id?: number } | null>(null);
+  const [removing, setRemoving] = useState<GoalProgress | null>(null);
   const [showClosed, setShowClosed] = useState(false);
 
   if (error) return <LoadError error={error} />;
@@ -170,96 +278,66 @@ export function GoalsPage() {
 
   const active = data.goals.filter((g) => g.status !== 'closed');
   const closed = data.goals.filter((g) => g.status === 'closed');
-  const editingGoal = typeof editing === 'number' ? data.goals.find((g) => g.id === editing) : undefined;
-  const close = () => {
-    setEditing(null);
-    save.reset();
-  };
-
-  const formPanel = () => (
-    <ScrollIntoView key={editing}>
-      <Card className={cn(editingGoal && 'ring-2 ring-brand/30')}>
-        <CardHeader>
-          <CardTitle>{editingGoal ? `Edit “${editingGoal.name}”` : 'New goal'}</CardTitle>
-          <CardDescription>Progress uses the current value of the asset types and holdings you pick.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <GoalForm
-            initial={editingGoal}
-            available={data.availableAssetTypes}
-            availableHoldings={data.availableHoldings}
-            submitting={save.isPending}
-            serverError={save.error?.message ?? null}
-            onCancel={close}
-            onSubmit={(goal) => save.mutate({ id: editingGoal?.id, goal }, { onSuccess: close })}
-          />
-        </CardContent>
-      </Card>
-    </ScrollIntoView>
-  );
+  const tracked = active.filter((g) => g.enabled);
+  const onTrack = tracked.filter((g) => g.status === 'on_track' || g.status === 'achieved').length;
+  const behind = tracked.filter((g) => g.status === 'behind' || g.status === 'past_target_date').length;
+  const sum = (xs: (number | null)[]) => xs.reduce<number>((a, x) => a + (x ?? 0), 0);
+  const opened = active.find((g) => g.id === open) ?? null;
+  const formGoal = form?.id !== undefined ? data.goals.find((g) => g.id === form.id) : undefined;
 
   return (
-    <>
-      <div className="flex justify-end">
-        {editing === null && (
-          <Button onClick={() => setEditing('new')}><Plus /> Add goal</Button>
-        )}
+    // On large screens the page fills the window above the footer; the goals card scrolls inside.
+    <div className="space-y-4 lg:flex lg:h-[calc(100dvh-10.25rem)] lg:flex-col lg:gap-3 lg:space-y-0">
+      <div className="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile icon={<Target />} label="Goals" sub={`${onTrack} on track · ${behind} behind`}>{tracked.length} active</Tile>
+        <Tile icon={<CalendarClock />} label="Total target" tone="blue">{formatINR(sum(tracked.map((g) => g.targetAmount)), { whole: true })}</Tile>
+        <Tile icon={<Wallet />} label="Saved or paid off" tone="blue">{formatINR(sum(tracked.map((g) => g.currentAmount)), { whole: true })}</Tile>
+        <Tile icon={<CircleCheck />} label="Needed each month" tone="gold">{formatINR(sum(tracked.map((g) => g.monthlyNeeded)), { whole: true })}</Tile>
       </div>
 
       {data.overlappingAssetTypes.length > 0 && (
-        <Alert variant="warning" title="Some investments count toward more than one goal">
-          {data.overlappingAssetTypes.join(', ')}: the full value counts toward each goal, so progress across goals can add up to more than you have.
-        </Alert>
+        <Alert variant="warning" title={`${data.overlappingAssetTypes.join(', ')} count toward more than one goal`} />
       )}
 
-      {editing === 'new' && formPanel()}
-
-      {active.length > 0 && (
-        <div className="flex flex-wrap gap-2 text-sm">
-          {(['on_track', 'behind', 'achieved', 'past_target_date', 'paused'] as const).map((s) => {
-            const n = active.filter((g) => g.status === s).length;
-            return n ? <span key={s} className="inline-flex items-center gap-1.5"><GoalStatusBadge status={s} /><span className="tabular text-muted">{n}</span></span> : null;
-          })}
-        </div>
-      )}
-
-      {active.length === 0 && editing === null ? (
-        <Card className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-          <span className="flex size-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink"><Target className="size-5" /></span>
-          <div>
-            <p className="font-semibold">No goals yet</p>
-            <p className="mt-1 max-w-md text-sm text-muted">Set a target amount and date, pick the asset types that count, and track progress with every refresh.</p>
-          </div>
-          <Button onClick={() => setEditing('new')}><Plus /> {closed.length ? 'Add a goal' : 'Add your first goal'}</Button>
-        </Card>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {active.map((g) => (
-            <Fragment key={g.id}>
-              <GoalCard goal={g} onEdit={() => setEditing(g.id)} editing={editing === g.id} />
-              {/* The edit form opens right below the goal being edited, across the full row. */}
-              {editing === g.id && <div className="lg:col-span-2">{formPanel()}</div>}
-            </Fragment>
-          ))}
-        </div>
-      )}
-
-      {closed.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <button type="button" onClick={() => setShowClosed((v) => !v)} aria-expanded={showClosed} className="flex items-center gap-1 text-left">
-              <CardTitle>Closed goals ({closed.length})</CardTitle>
-              {showClosed ? <ChevronUp className="size-4 text-muted" /> : <ChevronDown className="size-4 text-muted" />}
-            </button>
-            <CardDescription>Achieved goals you've closed. Amounts are frozen at the time of closing.</CardDescription>
-          </CardHeader>
-          {showClosed && (
-            <CardContent>
-              <ul className="divide-y divide-border">{closed.map((g) => <ClosedGoalRow key={g.id} goal={g} />)}</ul>
+      <Card className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+        {opened ? (
+          <GoalDetail goal={opened} onBack={() => setOpen(null)} onEdit={() => setForm({ id: opened.id })} />
+        ) : (
+          <>
+            <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border py-3">
+              <CardTitle>{showClosed ? `Closed goals (${closed.length})` : 'Goals'}</CardTitle>
+              <span className="flex items-center gap-2">
+                {closed.length > 0 && (
+                  <Button size="sm" variant="ghost" className="h-7" aria-pressed={showClosed} onClick={() => setShowClosed((v) => !v)}>
+                    {showClosed ? 'Show active' : `Closed (${closed.length})`}
+                  </Button>
+                )}
+                <IconButton label="Add goal" icon={<Plus />} variant="outline" className="size-8" onClick={() => setForm({})} />
+              </span>
+            </CardHeader>
+            <CardContent className="pt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+              {showClosed ? (
+                <ul className="divide-y divide-border">{closed.map((g) => <ClosedGoalRow key={g.id} goal={g} />)}</ul>
+              ) : active.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 py-12 text-center">
+                  <span className="flex size-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink"><Target className="size-5" /></span>
+                  <p className="font-semibold">No goals yet</p>
+                  <Button onClick={() => setForm({})}><Plus /> Add a goal</Button>
+                </div>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Goals">
+                  {active.map((g) => (
+                    <GoalTile key={g.id} goal={g} onOpen={() => setOpen(g.id)} onEdit={() => setForm({ id: g.id })} onDelete={() => setRemoving(g)} />
+                  ))}
+                </ul>
+              )}
             </CardContent>
-          )}
-        </Card>
-      )}
-    </>
+          </>
+        )}
+      </Card>
+
+      {form && <GoalFormDialog data={data} goal={formGoal} onClose={() => setForm(null)} />}
+      {removing && <DeleteGoalDialog goal={removing} onClose={() => setRemoving(null)} />}
+    </div>
   );
 }

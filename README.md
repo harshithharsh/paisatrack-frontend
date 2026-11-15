@@ -11,6 +11,7 @@ The web app for PaisaTrack: a read-only INDmoney portfolio dashboard. *Track tod
 - **Investments:** manual investments (add, edit, delete) and totals by asset class
 - **Holdings:** KPI cards (value, invested, unrealized gain/loss, day change), filters by asset class, account and performance, sort, list or card view, pagination; avg and current price are derived from INDmoney's totals ÷ units
 - **Liabilities:** loans and credit card dues from INDmoney, plus your own (Add liability), all summed in the totals
+- **Budget:** your monthly plan imported from Excel, shown as a bar per category (red when over budget, with a Today marker), transactions recorded inside each category and tagged with the bank account or credit card used, a day-by-day transactions view, and your INDmoney bank balances and card dues
 - **Goals:** goals counting asset types and/or specific holdings, with on-track status, on/off switch, close and reopen
 - **Data Connections:** INDmoney sign-in, connection test, refresh and sync warnings; Upstox status, token expiry, test and setup steps
 
@@ -38,7 +39,7 @@ npm run build      # type-check and production build
 
 ```
 src/
-  pages/        Dashboard, Investments, Holdings, Liabilities, Goals, Data Connections
+  pages/        Dashboard, Investments, Holdings, Liabilities, Budget, Goals, Data Connections
   components/   cards, charts, goals, manual investments, layout, ui/ primitives
   hooks/        React Query hooks for the API
   lib/          API client, INR formatting, table logic, chart colours

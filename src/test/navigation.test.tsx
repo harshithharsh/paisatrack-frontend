@@ -20,16 +20,21 @@ function renderLayout(path = '/') {
   );
 }
 
-describe('header and navigation bar', () => {
-  it('shows the brand in the header and every page in the nav bar below it', () => {
+describe('header and sidebar', () => {
+  it('shows the brand in the header and every page as a sidebar icon named by its tooltip', () => {
     renderLayout();
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('link', { name: 'PaisaTrack home' })).toBeInTheDocument();
+    // The header holds the account menu (Refresh data, Settings, Log out), not a status pill or a Refresh button.
+    expect(within(header).getByRole('button', { name: /^Account/ })).toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: /Refresh Data/ })).not.toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(header.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'Dashboard', 'Investments', 'Holdings', 'Liabilities', 'Goals', 'Data Connections',
+    expect(header.contains(nav)).toBe(false);
+    expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual([
+      'Dashboard', 'Investments', 'Holdings', 'Liabilities', 'Budget', 'Goals', 'Settings',
     ]);
+    // The name is in a tooltip that only appears on hover or focus.
+    expect(within(nav).getByText('Budget')).toHaveClass('opacity-0');
   });
 
   it('marks the current page and keeps its name only for screen readers', async () => {
@@ -42,5 +47,16 @@ describe('header and navigation bar', () => {
 
     await user.click(within(nav).getByRole('link', { name: 'Holdings' }));
     expect(within(nav).getByRole('link', { name: 'Holdings' })).toHaveAttribute('aria-current', 'page');
+  });
+});
+
+describe('footer', () => {
+  it('shows the brand, version, build time and Powered by Quadpact', () => {
+    renderLayout();
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent(`© ${new Date().getFullYear()} PaisaTrack. All rights reserved.`);
+    expect(within(footer).getByText('Version 1.0')).toBeInTheDocument();
+    expect(within(footer).getByText(/^Last updated /)).toBeInTheDocument();
+    expect(within(footer).getByText('Quadpact').tagName).toBe('STRONG');
   });
 });

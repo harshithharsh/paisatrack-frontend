@@ -16,7 +16,7 @@ export interface Holding {
   /** Change since the previous trading day, as INDmoney reports it. */
   dayChange?: number | null;
   /** 'manual' for investments added by hand in this app. */
-  source?: 'indmoney' | 'manual';
+  source?: 'indmoney' | 'manual' | 'upstox';
 }
 
 /** Totals over financial assets only (real estate and vehicles excluded). */
@@ -38,7 +38,7 @@ export interface Summary {
   totalProfitLoss: number | null;
   returnPct: number | null;
   coverage: { withCurrentValue: number; withCostBasis: number; excludedOtherCurrency: number };
-  netWorth: { value: number; source: string } | null;
+  netWorth: { value: number; source: string; assets?: number; liabilities?: number } | null;
   financial?: FinancialTotals | null;
   dayChange?: number | null;
   dayChangePct?: number | null;
@@ -80,6 +80,10 @@ export interface PerformancePoint {
   totalCurrentValue: number | null;
   totalInvested: number | null;
   totalProfitLoss: number | null;
+  /** Everything except real estate and vehicles. */
+  financialCurrentValue?: number | null;
+  /** null for syncs made before financial totals were recorded. */
+  financialInvested?: number | null;
 }
 export interface PerformanceResponse extends Envelope {
   source: string;
@@ -97,7 +101,11 @@ export interface Liability {
   /** 'manual' for debts you added; absent means INDmoney reported it. */
   source?: 'manual';
   manualId?: number;
+  /** Loans only: your own label, 'active' until you change it; statusKey is what to send to change it. */
+  status?: LoanStatus;
+  statusKey?: string;
 }
+export type LoanStatus = 'active' | 'closing_soon' | 'closed' | 'overdue';
 export type ManualLiabilityKind = 'loan' | 'credit_card' | 'other';
 export interface ManualLiabilityInput {
   name: string;
@@ -142,13 +150,38 @@ export interface GoalHolding {
   name: string;
   assetType: string;
 }
+/** A loan or card a pay-off goal clears. key: 'indmoney:<kind>:<name>' or 'manual:<id>'. */
+export interface GoalLiability {
+  key: string;
+  name: string;
+  kind: 'loan' | 'credit_card' | 'other';
+}
+export interface Debt extends GoalLiability {
+  source: 'indmoney' | 'manual';
+  amount: number | null;
+}
+/** 'save' builds up assets to a target; 'payoff' clears linked debts; 'receive' collects money owed to you on Budget income lines. */
+export type GoalKind = 'save' | 'payoff' | 'receive';
+/** One month of a 'receive' goal; received is null for months that haven't come yet. */
+export interface GoalScheduleMonth { month: string; planned: number; received: number | null }
 export interface GoalInput {
   name: string;
+  kind: GoalKind;
+  /** For pay-off goals the server sets this to what the debts owe when the goal starts. */
   targetAmount: number;
   targetDate: string;
   assetTypes: string[];
   /** Specific holdings that count, in addition to whole asset types. */
   holdings: GoalHolding[];
+  /** Pay-off goals: the debts to clear. */
+  liabilities: GoalLiability[];
+  /** Pay-off goals: Budget lines that pay the debts each month. */
+  budgetItemIds: number[];
+}
+export interface GoalBudgetLink {
+  lines: { id: number; name: string; planned: number; paidThisMonth: number }[];
+  planned: number;
+  paidThisMonth: number;
 }
 export type GoalStatus = 'achieved' | 'on_track' | 'behind' | 'past_target_date' | 'no_data' | 'closed' | 'paused';
 export interface GoalProgress extends GoalInput {
@@ -163,6 +196,12 @@ export interface GoalProgress extends GoalInput {
   status: GoalStatus;
   missingAssetTypes: string[];
   missingHoldings: string[];
+  /** Pay-off goals: still owed on the linked debts. currentAmount is what has been paid off. */
+  outstandingAmount: number | null;
+  missingLiabilities: string[];
+  budget: GoalBudgetLink | null;
+  /** Receive goals: every month from the start to the target date. */
+  schedule?: GoalScheduleMonth[];
   startAmount: number | null;
   startDate: string;
   closedAt: string | null;
@@ -182,6 +221,9 @@ export interface GoalsResponse {
   overlappingAssetTypes: string[];
   availableAssetTypes: { assetType: string; currentValue: number }[];
   availableHoldings: { key: string; name: string; assetType: string; broker: string | null; currentValue: number }[];
+  availableLiabilities: Debt[];
+  /** Expense Budget lines a pay-off goal can link, Debt Repayment ones first. */
+  availableBudgetLines: { id: number; name: string; planned: number; category: string; kind?: 'income' | 'expense' }[];
 }
 
 export interface ToolInfo {
@@ -227,9 +269,18 @@ export interface UpstoxStatus {
   provider: 'Upstox';
   configured: boolean;
   tokenExpiresAt: string | null;
-  status: 'not_configured' | 'configured' | 'connected' | 'error';
-  lastSync: { at: string | null; status: 'ok' | 'error' | 'not_configured'; holdings: number; replaced: number; error: string | null } | null;
+  /** synced: a copy is stored and every sync uses it; Upstox itself is only called by "Sync once". */
+  status: 'not_configured' | 'configured' | 'synced';
+  snapshot: { fetchedAt: string; holdings: number } | null;
+  lastSync: { at: string | null; status: 'ok'; holdings: number; replaced: number; added?: number; snapshotAt?: string | null; error: string | null } | null;
   endpoint: string;
+}
+export interface UpstoxSyncOnce {
+  ok: boolean;
+  holdings?: number;
+  fetchedAt?: string;
+  refreshed?: boolean;
+  error?: { code: string; message: string };
 }
 
 export interface TestResponse {
@@ -246,11 +297,171 @@ export interface RefreshResponse {
   error?: { code: string; message: string };
 }
 
+export type BudgetKind = 'income' | 'expense';
+export interface BudgetLine {
+  id: number;
+  categoryId: number;
+  name: string;
+  planned: number;
+  note: string | null;
+  position: number;
+  /** Sum of this month's transactions on the line. */
+  actual: number;
+  count: number;
+}
+export interface BudgetCategoryView {
+  id: number;
+  name: string;
+  kind: BudgetKind;
+  position: number;
+  items: BudgetLine[];
+  planned: number;
+  /** Sum of this month's transactions in the category, with or without a line. */
+  actual: number;
+  count: number;
+  /** Transactions recorded against the category without a line. */
+  unassigned: number;
+}
+export type AccountKind = 'bank' | 'credit_card' | 'cash' | 'wallet' | 'other';
+export interface AccountRef {
+  kind: AccountKind;
+  name: string;
+}
+/** Totals are always in INR; USD is kept alongside for dollar entries and wallets. */
+export type Currency = 'INR' | 'USD';
+export interface BudgetTransactionInput {
+  date: string;
+  /** INR. For a dollar entry the server works it out from foreignAmount × fxRate. */
+  amount: number;
+  currency: Currency;
+  foreignAmount: number | null;
+  /** INR per dollar used for this entry. */
+  fxRate: number | null;
+  categoryId: number;
+  itemId: number | null;
+  account: AccountRef | null;
+  description: string | null;
+}
+export interface BudgetTransaction extends BudgetTransactionInput {
+  id: number;
+  createdAt: string;
+}
+export interface BudgetAccount extends AccountRef {
+  /** null for an account that only appears on transactions (not in your list). */
+  id: number | null;
+  /** Your own figure, in the account's currency: money in it, or what a card owes. */
+  balance: number | null;
+  currency: Currency;
+  /** The balance in INR (a dollar account converted at today's rate; null without a rate). */
+  balanceInr: number | null;
+  balanceUpdatedAt: string | null;
+  /** The figure you last typed; `balance` adds what you recorded on the account since then. */
+  enteredBalance?: number | null;
+  /** How the transactions recorded since you typed the balance moved it (a card: + means it owes more). */
+  sinceEntered?: { change: number; count: number };
+  /** INDmoney's figure for the same account, for reference only. */
+  reference: { amount: number | null; dueDate: string | null; at: string | null; source: 'indmoney' | 'manual' } | null;
+  spent: number;
+  received: number;
+  count: number;
+}
+export interface BudgetAccountInput extends AccountRef {
+  balance: number | null;
+  currency: Currency;
+}
+export interface SavingsSummary {
+  source: 'indmoney';
+  assetType: string;
+  accounts: { name: string; balance: number }[];
+  latestTotal: number | null;
+  latestAt: string | null;
+  startTotal: number | null;
+  startAt: string | null;
+  change: number | null;
+}
+export interface BudgetResponse {
+  month: string;
+  hasPlan: boolean;
+  categories: BudgetCategoryView[];
+  transactions: BudgetTransaction[];
+  totals: {
+    plannedIncome: number;
+    plannedExpense: number;
+    unallocated: number;
+    actualIncome: number;
+    actualExpense: number;
+    transactions: number;
+  };
+  accounts: BudgetAccount[];
+  /** Today's USD → INR (null if it couldn't be fetched). */
+  fx: { usdInr: number | null; asOf: string | null };
+  savings: SavingsSummary;
+}
+export interface BudgetLineInput {
+  name: string;
+  planned: number;
+  note: string | null;
+}
+/** Loyalty and reward points. Never counted in money totals. */
+export interface RewardEntry {
+  id: number;
+  date: string;
+  /** Earned (positive) or used (negative). */
+  points: number;
+  note: string | null;
+}
+export interface RewardProgramInput {
+  name: string;
+  points: number;
+  /** ₹ value as you estimate it; null if unknown. */
+  value: number | null;
+  expiresOn: string | null;
+}
+export interface RewardProgram extends RewardProgramInput {
+  id: number;
+  /** Newest first. */
+  history: RewardEntry[];
+  updatedAt: string;
+}
+export interface RewardEntryInput {
+  date: string;
+  points: number;
+  note: string | null;
+  expiresOn: string | null;
+}
+export interface BudgetLineHistory {
+  item: { id: number; name: string; planned: number };
+  /** Only months that have transactions, oldest first. */
+  months: { month: string; amount: number; count: number }[];
+}
+export interface BudgetImportResult {
+  ok: true;
+  categories: number;
+  items: number;
+  kept: number;
+  removed: number;
+}
+
+/** The dashboard's AI brief, as last written. */
+export interface Brief {
+  headline: string;
+  progress: string[];
+  attention: string[];
+  generatedAt: string;
+  provider: AssistantProvider;
+  model: string;
+}
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly body?: unknown) {
     super(message);
   }
 }
+
+/** Fired on window when the server says the session is no longer signed in. */
+export const SIGNED_OUT_EVENT = 'paisatrack:signed-out';
+/** Who is using the app: whether a login exists, whether this browser is signed in, and the name to show. */
+export interface AuthState { configured: boolean; authenticated: boolean; name: string | null }
 
 async function request<T>(path: string, init?: RequestInit & { allowErrorBody?: boolean }): Promise<T> {
   let res: Response;
@@ -260,18 +471,85 @@ async function request<T>(path: string, init?: RequestInit & { allowErrorBody?: 
     throw new ApiError('Cannot reach the backend API. Is it running on port 4000?', 0);
   }
   const body = await res.json().catch(() => null);
+  // The session ended (or a login was created elsewhere): tell the app so it shows the login screen.
+  if (res.status === 401 && body?.error?.code === 'unauthenticated') window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
   if (!res.ok && !init?.allowErrorBody) {
     throw new ApiError(body?.error?.message ?? `Request failed (${res.status})`, res.status, body);
   }
   return body as T;
 }
 
+export type AssistantProvider = 'anthropic' | 'gemini';
+/** The key itself never comes back from the server: only whether one is set and its last 4 characters. */
+export interface KeyStatus { configured: boolean; source: 'settings' | 'environment' | null; last4: string | null }
+export interface AssistantSettings {
+  provider: AssistantProvider;
+  apiKey: KeyStatus;
+  model: string;
+  models: { id: string; label: string; note: string }[];
+  gemini: { apiKey: KeyStatus; model: string | null };
+  notes: string;
+}
+export interface AssistantSettingsInput {
+  provider?: AssistantProvider;
+  apiKey?: string | null;
+  model?: string;
+  geminiApiKey?: string | null;
+  geminiModel?: string;
+  notes?: string;
+}
+/** One message as the provider's API sees it (Claude: role + content; Gemini: role + parts). Sent back unchanged. */
+export type ChatMessage =
+  | { role: 'user' | 'assistant'; content: string | ({ type: string; text?: string } & Record<string, unknown>)[] }
+  | { role: 'user' | 'model'; parts: Record<string, unknown>[] };
+export interface AssistantChange {
+  summary: string;
+  undo: { method: 'POST' | 'PUT' | 'DELETE'; path: string; body?: unknown } | null;
+}
+export interface ChatResponse {
+  provider: AssistantProvider;
+  messages: ChatMessage[];
+  reply: string;
+  changes: AssistantChange[];
+}
+
+export interface CashFlowMonth {
+  month: string;
+  income: number;
+  expense: number;
+  saved: number;
+  transactions: number;
+  /** A month that hasn't come yet: shown blank on the chart. */
+  upcoming?: boolean;
+}
+
 export const api = {
+  auth: () => request<AuthState>('/auth/me'),
+  createLogin: (name: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, password }) }),
+  logIn: (password: string) => request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify({ password }) }),
+  logOut: () => request<AuthState>('/auth/logout', { method: 'POST' }),
+  cashflow: (months = 6) => request<{ months: CashFlowMonth[] }>(`/budget/cashflow?months=${months}`),
+  assistantSettings: () => request<AssistantSettings>('/settings/assistant'),
+  saveAssistantSettings: (s: AssistantSettingsInput) =>
+    request<AssistantSettings>('/settings/assistant', { method: 'PUT', body: JSON.stringify(s) }),
+  brief: () => request<{ brief: Brief | null }>('/assistant/brief'),
+  writeBrief: () => request<{ brief: Brief }>('/assistant/brief', { method: 'POST' }),
+  geminiModels: () => request<{ models: { id: string; label: string }[]; model: string | null }>('/settings/assistant/gemini-models'),
+  /** `attachments` go with the newest message: each file's name and its bytes as base64. */
+  chat: (provider: AssistantProvider, messages: ChatMessage[], attachments: { name: string; data: string }[] = []) =>
+    request<ChatResponse>('/assistant/chat', { method: 'POST', body: JSON.stringify({ provider, messages, ...(attachments.length ? { attachments } : {}) }) }),
+  /** Runs a change's undo: only ever a call into this app's own budget API. */
+  undoChange: (u: NonNullable<AssistantChange['undo']>) => {
+    if (!u.path.startsWith('/budget/')) throw new ApiError('That change can’t be undone here', 400);
+    return request<unknown>(u.path, { method: u.method, body: u.body === undefined ? undefined : JSON.stringify(u.body) });
+  },
   health: () => request<{ status: string; database: string; mode: string }>('/health'),
   summary: () => request<SummaryResponse>('/dashboard/summary'),
   holdings: () => request<HoldingsResponse>('/portfolio/holdings'),
   allocation: () => request<AllocationResponse>('/portfolio/allocation'),
   performance: () => request<PerformanceResponse>('/portfolio/performance'),
+  setLoanStatus: (key: string, status: LoanStatus) =>
+    request<{ key: string; status: LoanStatus }>('/liabilities/status', { method: 'PUT', body: JSON.stringify({ key, status }) }),
   liabilities: () => request<LiabilitiesResponse>('/portfolio/liabilities'),
   manualInvestments: () => request<{ investments: ManualInvestment[] }>('/investments/manual'),
   createManualInvestment: (m: ManualInvestmentInput) =>
@@ -279,12 +557,48 @@ export const api = {
   updateManualInvestment: (id: number, m: ManualInvestmentInput) =>
     request<ManualInvestment>(`/investments/manual/${id}`, { method: 'PUT', body: JSON.stringify(m) }),
   deleteManualInvestment: (id: number) => request<null>(`/investments/manual/${id}`, { method: 'DELETE' }),
+  /** Leaves a synced holding out of PaisaTrack (it stays in INDmoney / Upstox), including after future syncs. */
+  hideHolding: (name: string, broker: string | null) =>
+    request<{ hidden: { name: string; broker: string | null }[] }>('/portfolio/hidden', { method: 'POST', body: JSON.stringify({ name, broker }) }),
+  /** Renames an asset class, or merges it into an existing one; synced holdings keep syncing under the new name. */
+  renameAssetType: (from: string, to: string) =>
+    request<{ ok: boolean; manual: number }>('/portfolio/asset-types/rename', { method: 'POST', body: JSON.stringify({ from, to }) }),
   manualLiabilities: () => request<{ liabilities: ManualLiability[] }>('/liabilities/manual'),
   createManualLiability: (m: ManualLiabilityInput) =>
     request<ManualLiability>('/liabilities/manual', { method: 'POST', body: JSON.stringify(m) }),
   updateManualLiability: (id: number, m: ManualLiabilityInput) =>
     request<ManualLiability>(`/liabilities/manual/${id}`, { method: 'PUT', body: JSON.stringify(m) }),
   deleteManualLiability: (id: number) => request<null>(`/liabilities/manual/${id}`, { method: 'DELETE' }),
+  budget: (month: string) => request<BudgetResponse>(`/budget?month=${month}`),
+  createBudgetAccount: (a: BudgetAccountInput) =>
+    request<BudgetAccount>('/budget/accounts', { method: 'POST', body: JSON.stringify(a) }),
+  updateBudgetAccount: (id: number, a: BudgetAccountInput) =>
+    request<BudgetAccount>(`/budget/accounts/${id}`, { method: 'PUT', body: JSON.stringify(a) }),
+  deleteBudgetAccount: (id: number) => request<null>(`/budget/accounts/${id}`, { method: 'DELETE' }),
+  createBudgetTransaction: (t: BudgetTransactionInput) =>
+    request<BudgetTransaction>('/budget/transactions', { method: 'POST', body: JSON.stringify(t) }),
+  updateBudgetTransaction: (id: number, t: BudgetTransactionInput) =>
+    request<BudgetTransaction>(`/budget/transactions/${id}`, { method: 'PUT', body: JSON.stringify(t) }),
+  deleteBudgetTransaction: (id: number) => request<null>(`/budget/transactions/${id}`, { method: 'DELETE' }),
+  createBudgetCategory: (c: { name: string; kind: BudgetKind }) =>
+    request<BudgetCategoryView>('/budget/categories', { method: 'POST', body: JSON.stringify(c) }),
+  updateBudgetCategory: (id: number, c: { name: string; kind: BudgetKind }) =>
+    request<BudgetCategoryView>(`/budget/categories/${id}`, { method: 'PUT', body: JSON.stringify(c) }),
+  deleteBudgetCategory: (id: number) => request<null>(`/budget/categories/${id}`, { method: 'DELETE' }),
+  budgetLineHistory: (id: number) => request<BudgetLineHistory>(`/budget/items/${id}/history`),
+  createBudgetLine: (categoryId: number, line: BudgetLineInput) =>
+    request<BudgetLine>('/budget/items', { method: 'POST', body: JSON.stringify({ categoryId, ...line }) }),
+  updateBudgetLine: (id: number, line: BudgetLineInput) =>
+    request<BudgetLine>(`/budget/items/${id}`, { method: 'PUT', body: JSON.stringify(line) }),
+  deleteBudgetLine: (id: number) => request<null>(`/budget/items/${id}`, { method: 'DELETE' }),
+  importBudget: (fileBase64: string) =>
+    request<BudgetImportResult>('/budget/import', { method: 'POST', body: JSON.stringify({ file: fileBase64 }) }),
+  rewards: () => request<{ programs: RewardProgram[] }>('/rewards'),
+  createReward: (p: RewardProgramInput) => request<RewardProgram>('/rewards', { method: 'POST', body: JSON.stringify(p) }),
+  updateReward: (id: number, p: RewardProgramInput) => request<RewardProgram>(`/rewards/${id}`, { method: 'PUT', body: JSON.stringify(p) }),
+  deleteReward: (id: number) => request<null>(`/rewards/${id}`, { method: 'DELETE' }),
+  addRewardEntry: (id: number, e: RewardEntryInput) =>
+    request<RewardProgram>(`/rewards/${id}/entries`, { method: 'POST', body: JSON.stringify(e) }),
   goals: () => request<GoalsResponse>('/goals'),
   createGoal: (g: GoalInput) => request<GoalProgress>('/goals', { method: 'POST', body: JSON.stringify(g) }),
   updateGoal: (id: number, g: GoalInput) => request<GoalProgress>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(g) }),
@@ -295,6 +609,7 @@ export const api = {
   reopenGoal: (id: number) => request<GoalProgress>(`/goals/${id}/reopen`, { method: 'POST' }),
   connection: () => request<ConnectionResponse>('/connections/indmoney'),
   upstox: () => request<UpstoxStatus>('/connections/upstox'),
+  syncUpstoxOnce: () => request<UpstoxSyncOnce>('/connections/upstox/sync-once', { method: 'POST', allowErrorBody: true }),
   testUpstox: () =>
     request<{ ok: boolean; latencyMs: number; holdings?: number; error?: { code: string; message: string } }>('/connections/upstox/test', {
       method: 'POST',

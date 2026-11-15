@@ -78,10 +78,10 @@ export function HoldingsTable({ holdings, limit }: { holdings: Holding[]; limit?
         <TableBody>
           {visible.map((h) => (
             <TableRow key={h.id}>
-              <TableCell className="max-w-[260px]">
+              <TableCell className="max-w-[16.25rem]">
                 <p className="flex items-center gap-1.5 truncate font-medium">
                   <span className="truncate">{h.assetName}</span>
-                  {h.source === 'manual' && <Badge variant="brand" className="shrink-0 px-1.5 py-0 text-[10px]">Manual</Badge>}
+                  {h.source === 'manual' && <Badge variant="brand" className="shrink-0 px-1.5 py-0 text-[0.6875rem]">Manual</Badge>}
                 </p>
                 <p className="truncate text-xs text-muted">
                   {h.source === 'manual' ? 'Added by you' : [h.symbol, h.broker].filter(Boolean).join(' · ') || '—'}

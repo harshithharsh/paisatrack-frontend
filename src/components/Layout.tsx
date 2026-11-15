@@ -1,13 +1,15 @@
 import { useMutationState } from '@tanstack/react-query';
-import { Briefcase, CreditCard, LayoutDashboard, PieChart, Plug, Target } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Briefcase, CreditCard, LayoutDashboard, PieChart, Settings, Target, Wallet } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Alert } from '@/components/ui/alert';
-import { useConnection, useSummary } from '@/hooks/usePortfolio';
+import { useConnection } from '@/hooks/usePortfolio';
 import type { RefreshResponse } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { RefreshButton, STATUS_META } from './ConnectionStatus';
+import { AssistantChat } from './assistant/AssistantChat';
+import { Footer } from './Footer';
+import { UserMenu } from './UserMenu';
 import { LogoMark, Tagline, Wordmark } from './Logo';
 
 const NAV = [
@@ -15,14 +17,15 @@ const NAV = [
   { to: '/investments', label: 'Investments', icon: PieChart },
   { to: '/holdings', label: 'Holdings', icon: Briefcase },
   { to: '/liabilities', label: 'Liabilities', icon: CreditCard },
+  { to: '/budget', label: 'Budget', icon: Wallet },
   { to: '/goals', label: 'Goals', icon: Target },
-  { to: '/connections', label: 'Data Connections', icon: Plug },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 const TITLES: Record<string, string> = Object.fromEntries(NAV.map((n) => [n.to, n.label]));
 
-/** Header, nav bar, page content and footer share one width so their edges line up. */
-const CONTAINER = 'mx-auto w-full max-w-7xl px-4 sm:px-6';
+/** Header, page content and footer share one width so their edges line up. */
+const CONTAINER = 'mx-auto w-full max-w-[105rem] px-4 sm:px-6';
 
 const DOT = { success: 'bg-gain', brand: 'bg-brand', warning: 'bg-warn', danger: 'bg-loss' };
 
@@ -39,65 +42,38 @@ function Brand() {
   );
 }
 
-/** Connection status as a small chip; the last sync time is in its tooltip. */
-function StatusChip() {
-  const { data } = useConnection();
-  if (!data) return null;
-  const meta = STATUS_META[data.status];
-  const label = `${meta.label} · Last sync ${formatDateTime(data.lastSuccessfulSyncAt)}`;
+/** Every page as an icon down the left edge, below the header. Each icon's name shows as a tooltip. */
+function Sidebar() {
   return (
-    <Link
-      to="/connections"
-      title={label}
-      aria-label={label}
-      className="hidden shrink-0 items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted hover:text-ink md:inline-flex"
-    >
-      <span className={cn('size-2 rounded-full', DOT[meta.variant])} />
-      {meta.label}
-    </Link>
-  );
-}
-
-/** Horizontal navigation below the header. Scrolls sideways on narrow screens. */
-function NavBar() {
-  const { pathname } = useLocation();
-  const listRef = useRef<HTMLUListElement>(null);
-  // On narrow screens the bar scrolls; keep the current page's tab in view.
-  useEffect(() => {
-    const active = listRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    const list = listRef.current;
-    if (active && list && list.scrollWidth > list.clientWidth) {
-      const a = active.getBoundingClientRect();
-      const l = list.getBoundingClientRect();
-      // Centre the tab within the scrolling list (the browser clamps at either end).
-      list.scrollTo?.({ left: list.scrollLeft + (a.left - l.left) - (l.width - a.width) / 2 });
-    }
-  }, [pathname]);
-  return (
-    <nav aria-label="Main" className="sticky top-16 z-30 border-b border-border bg-surface">
-      <div className={cn(CONTAINER, 'flex items-center gap-3')}>
-        <ul ref={listRef} className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    // Phones: a tab bar along the bottom (the side rail would take a seventh of the width). Wider: the icon rail.
+    <aside className="fixed inset-x-0 bottom-0 z-30 h-14 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:left-0 sm:top-16 sm:h-auto sm:w-16 sm:border-r sm:border-t-0 sm:pb-0">
+      <nav aria-label="Main" className="h-full sm:py-3">
+        <ul className="flex h-full items-center justify-around sm:flex-col sm:justify-start sm:gap-1.5">
           {NAV.map(({ to, label, icon: Icon }) => (
-            <li key={to} className="shrink-0">
+            // Settings sits apart at the foot of the rail (on phones it stays last in the tab bar).
+            <li key={to} className={to === '/settings' ? 'sm:mt-auto' : undefined}>
               <NavLink
                 to={to}
                 end={to === '/'}
+                aria-label={label}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40',
-                    isActive ? 'border-brand text-brand-ink' : 'border-transparent text-muted hover:border-border hover:text-ink',
+                    'group relative flex size-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40',
+                    isActive ? 'bg-brand-soft text-brand-ink' : 'text-muted hover:bg-background hover:text-ink',
                   )
                 }
               >
-                <Icon className="size-[18px] shrink-0" strokeWidth={1.9} />
-                {label}
+                <Icon className="size-5 shrink-0" strokeWidth={1.9} aria-hidden />
+                {/* The link's name, shown as a tooltip on hover and keyboard focus. */}
+                <span aria-hidden className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap sm:block rounded-md bg-navy px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  {label}
+                </span>
               </NavLink>
             </li>
           ))}
         </ul>
-        <StatusChip />
-      </div>
-    </nav>
+      </nav>
+    </aside>
   );
 }
 
@@ -123,31 +99,32 @@ function RefreshResultBanner() {
 export function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { data } = useConnection();
-  const summary = useSummary();
 
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 h-16 border-b border-border bg-surface/95 backdrop-blur">
-        <div className={cn(CONTAINER, 'flex h-full items-center justify-between gap-4')}>
+        <div className="flex h-full items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
-          <RefreshButton size="sm" />
+          <UserMenu />
         </div>
       </header>
-      <NavBar />
-      <main className={cn(CONTAINER, 'space-y-6 py-6')}>
-        {/* The page name isn't shown (the active tab already says it) but stays for screen readers. */}
-        <h1 className="sr-only">{TITLES[pathname] ?? 'Dashboard'}</h1>
-        {data?.dataSource === 'mock' && (
-          <Alert variant="warning" title="MOCK DATA — not your INDmoney portfolio">
-            The backend is running with INDMONEY_MODE=mock. Every figure on screen is invented for UI development.
-          </Alert>
-        )}
-        <RefreshResultBanner />
-        {children}
-      </main>
-      <footer className={cn(CONTAINER, 'border-t border-border py-4 text-xs text-muted')}>
-        {summary.data?.asOf ? <>Portfolio as of {formatDateTime(summary.data.asOf)}</> : 'No portfolio data synced yet'}
-      </footer>
+      <Sidebar />
+      <div className="pb-16 sm:pb-0 sm:pl-16">
+        <main className={cn(CONTAINER, 'space-y-6 py-6')}>
+          {/* The page name isn't shown (the highlighted sidebar icon already says it) but stays for screen readers. */}
+          <h1 className="sr-only">{TITLES[pathname] ?? 'Dashboard'}</h1>
+          {data?.dataSource === 'mock' && (
+            <Alert variant="warning" title="MOCK DATA — not your INDmoney portfolio">
+              The backend is running with INDMONEY_MODE=mock. Every figure on screen is invented for UI development.
+            </Alert>
+          )}
+          <RefreshResultBanner />
+          {children}
+        </main>
+        {/* Room on the right for the floating assistant button. */}
+        <Footer className={cn(CONTAINER, 'pr-20 sm:pr-24')} />
+      </div>
+      <AssistantChat />
     </div>
   );
 }

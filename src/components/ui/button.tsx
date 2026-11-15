@@ -12,7 +12,7 @@ const buttonVariants = cva(
         ghost: 'hover:bg-background',
         destructive: 'border border-loss/40 bg-surface text-loss-ink hover:bg-loss-soft',
       },
-      size: { default: 'h-9 px-4', sm: 'h-8 px-3 text-xs', icon: 'size-9' },
+      size: { default: 'h-9 px-4', sm: 'h-8 px-3 text-xs', icon: 'size-8' },
     },
     defaultVariants: { variant: 'default', size: 'default' },
   },

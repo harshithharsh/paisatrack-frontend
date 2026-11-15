@@ -8,7 +8,7 @@ export const CardHeader = ({ className, ...p }: HTMLAttributes<HTMLDivElement>) 
   <div className={cn('flex flex-col gap-1 p-5 pb-3', className)} {...p} />
 );
 export const CardTitle = ({ className, ...p }: HTMLAttributes<HTMLHeadingElement>) => (
-  <h3 className={cn('text-sm font-semibold text-ink', className)} {...p} />
+  <h3 className={cn('text-base font-semibold text-ink', className)} {...p} />
 );
 export const CardDescription = ({ className, ...p }: HTMLAttributes<HTMLParagraphElement>) => (
   <p className={cn('text-xs text-muted', className)} {...p} />

@@ -33,7 +33,7 @@ export function LogoMark({ className }: { className?: string }) {
 /** "Paisa" in navy, "Track" in brand green. */
 export function Wordmark() {
   return (
-    <p className="text-[21px] font-extrabold leading-none tracking-tight">
+    <p className="text-[1.3125rem] font-extrabold leading-none tracking-tight">
       <span className="text-navy">Paisa</span>
       <span className="bg-gradient-to-b from-brand-bright to-brand-ink bg-clip-text text-transparent">Track</span>
     </p>
@@ -42,7 +42,7 @@ export function Wordmark() {
 
 export function Tagline() {
   return (
-    <p className="flex items-center gap-1.5 whitespace-nowrap text-[8px] font-medium uppercase tracking-[0.14em] text-muted">
+    <p className="flex items-center gap-1.5 whitespace-nowrap text-[0.5rem] font-medium uppercase tracking-[0.14em] text-muted">
       Track today <span className="size-1 rounded-full bg-brand" aria-hidden /> Build tomorrow
     </p>
   );

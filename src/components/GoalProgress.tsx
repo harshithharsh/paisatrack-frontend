@@ -81,7 +81,42 @@ export function paceNote(g: GoalProgress): string | null {
 }
 
 /** Compact goal list for the Dashboard: one meter per goal. */
-export function GoalsChart({ goals }: { goals: GoalProgress[] }) {
+/** Short money for a narrow column: ₹92K, ₹1.5L, ₹80L. */
+const short = (n: number) => formatINRCompact(n).replace('.0K', 'K').replace('.0L', 'L').replace('.0Cr', 'Cr');
+const monthYear = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+
+export function GoalsChart({ goals, compact = false }: {
+  goals: GoalProgress[];
+  /** One short line of detail per goal, for a narrow card (the full detail stays in the tooltip). */
+  compact?: boolean;
+}) {
+  if (compact) {
+    return (
+      <ul className="space-y-3" aria-label="Goal progress">
+        {goals.map((g) => (
+          <li
+            key={g.id}
+            title={`${g.name}: ${formatINR(g.currentAmount)} of ${formatINR(g.targetAmount)} by ${formatDate(g.targetDate)}${g.monthlyNeeded ? ` · ${formatINR(g.monthlyNeeded, { whole: true })}/month needed` : ''}${paceNote(g) ? ` · ${paceNote(g)}` : ''}`}
+          >
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate text-sm font-medium">{g.name}</span>
+                <GoalStatusBadge status={g.status} />
+              </span>
+              <span className={cn('shrink-0 text-sm font-semibold tabular', GOAL_STATUS[g.status].text)}>{pctLabel(g.progressPct)}</span>
+            </div>
+            <GoalMeter goal={g} size="sm" />
+            <div className="mt-1 flex justify-between gap-2 whitespace-nowrap text-xs text-muted tabular">
+              <span className="truncate">
+                {g.currentAmount === null ? '—' : short(g.currentAmount)} of {short(g.targetAmount)} · {monthYear(g.targetDate)}
+              </span>
+              {g.monthlyNeeded !== null && <span className="shrink-0 text-ink">{short(g.monthlyNeeded)}/mo</span>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <ul className="space-y-4" aria-label="Goal progress">
       {goals.map((g) => {

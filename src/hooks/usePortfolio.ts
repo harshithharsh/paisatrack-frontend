@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type GoalInput, type GoalsResponse, type ManualInvestmentInput, type ManualLiabilityInput } from '@/lib/api';
+import { api, type BudgetAccountInput, type BudgetKind, type RewardEntryInput, type RewardProgramInput, type BudgetLineInput, type BudgetTransactionInput, type GoalInput, type GoalsResponse, type ManualInvestmentInput, type ManualLiabilityInput } from '@/lib/api';
 
 export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: api.summary });
 export const useHoldings = () => useQuery({ queryKey: ['holdings'], queryFn: api.holdings });
 export const useAllocation = () => useQuery({ queryKey: ['allocation'], queryFn: api.allocation });
 export const useLiabilities = () => useQuery({ queryKey: ['liabilities'], queryFn: api.liabilities });
 export const usePerformance = () => useQuery({ queryKey: ['performance'], queryFn: api.performance });
+/** Money in and out per month from the Budget (last 6 months). Under 'budget' so recording a transaction refreshes it. */
+export const useCashflow = () => useQuery({ queryKey: ['budget', 'cashflow'], queryFn: () => api.cashflow(6) });
 export const useConnection = () =>
   useQuery({
     queryKey: ['connection'],
@@ -104,3 +106,53 @@ export function useDeleteManualLiability() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: api.deleteManualLiability, onSuccess: () => qc.invalidateQueries() });
 }
+
+/** Kept under the 'budget' key so any Budget change (a new transaction, say) refreshes it too. */
+export const useBudgetLineHistory = (id: number | null) =>
+  useQuery({ queryKey: ['budget', 'line-history', id], queryFn: () => api.budgetLineHistory(id!), enabled: id !== null });
+
+export const useBudget = (month: string) =>
+  useQuery({ queryKey: ['budget', month], queryFn: () => api.budget(month), placeholderData: (prev) => prev });
+
+const useBudgetMutation = <V,>(fn: (v: V) => Promise<unknown>) => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['budget'] }) });
+};
+
+export const useSaveTransaction = () =>
+  useBudgetMutation(({ id, txn }: { id?: number; txn: BudgetTransactionInput }) =>
+    id ? api.updateBudgetTransaction(id, txn) : api.createBudgetTransaction(txn));
+
+export const useDeleteTransaction = () => useBudgetMutation(api.deleteBudgetTransaction);
+
+export const useSaveBudgetAccount = () =>
+  useBudgetMutation(({ id, account }: { id?: number; account: BudgetAccountInput }) =>
+    id ? api.updateBudgetAccount(id, account) : api.createBudgetAccount(account));
+
+export const useDeleteBudgetAccount = () => useBudgetMutation(api.deleteBudgetAccount);
+
+export const useSaveBudgetLine = () =>
+  useBudgetMutation(({ id, categoryId, line }: { id?: number; categoryId: number; line: BudgetLineInput }) =>
+    id ? api.updateBudgetLine(id, line) : api.createBudgetLine(categoryId, line));
+
+export const useSaveBudgetCategory = () =>
+  useBudgetMutation(({ id, category }: { id?: number; category: { name: string; kind: BudgetKind } }) =>
+    id ? api.updateBudgetCategory(id, category) : api.createBudgetCategory(category));
+
+export const useDeleteBudgetCategory = () => useBudgetMutation(api.deleteBudgetCategory);
+
+export const useDeleteBudgetLine = () => useBudgetMutation(api.deleteBudgetLine);
+
+export const useImportBudget = () => useBudgetMutation(api.importBudget);
+
+export const useRewards = () => useQuery({ queryKey: ['rewards'], queryFn: api.rewards });
+
+const useRewardMutation = <V,>(fn: (v: V) => Promise<unknown>) => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['rewards'] }) });
+};
+
+export const useSaveReward = () =>
+  useRewardMutation(({ id, program }: { id?: number; program: RewardProgramInput }) => (id ? api.updateReward(id, program) : api.createReward(program)));
+export const useDeleteReward = () => useRewardMutation(api.deleteReward);
+export const useAddRewardEntry = () => useRewardMutation(({ id, entry }: { id: number; entry: RewardEntryInput }) => api.addRewardEntry(id, entry));

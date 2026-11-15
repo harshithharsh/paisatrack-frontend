@@ -16,7 +16,7 @@ export function NoData({ reason }: { reason?: string }) {
         <p className="mt-1 max-w-md text-sm text-muted">{reason ?? 'Connect INDmoney and refresh to load your holdings.'}</p>
       </div>
       <div className="flex gap-2">
-        <Link to="/connections"><Button variant="outline">Data Connections</Button></Link>
+        <Link to="/settings"><Button variant="outline">Data connections</Button></Link>
         <RefreshButton />
       </div>
     </Card>

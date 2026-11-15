@@ -29,18 +29,26 @@ function setup() {
 }
 
 describe('<HoldingsPage>', () => {
-  it('shows KPI cards, paginates 10 per page, filters and switches to cards', async () => {
+  it('shows KPI cards, paginates (25 per page by default), filters and switches to cards', async () => {
     const user = userEvent.setup();
     setup();
-    expect(await screen.findByText('All Holdings')).toBeInTheDocument();
-    expect(screen.getByText('Day change')).toBeInTheDocument();
+    expect(await screen.findByText('Day change')).toBeInTheDocument();
     expect(await screen.findByText('from 13 holdings')).toBeInTheDocument();
 
     const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(bodyRows()).toHaveLength(13);
+    // Opens sorted by return, highest first.
+    expect(screen.getByLabelText('Sort holdings')).toHaveValue('returnPct');
+    expect(within(screen.getByRole('table')).getByRole('columnheader', { name: /Return/ })).toHaveAttribute('aria-sort', 'descending');
+    await user.selectOptions(screen.getByLabelText('Rows per page'), '10');
     expect(bodyRows()).toHaveLength(10);
     expect(screen.getByText(/Showing 1–10 of 13 holdings/)).toBeInTheDocument();
-    // Avg price = 1000 / 10; current price = value / units; no units → dash
-    expect(within(bodyRows()[0]).getByText('100.00')).toBeInTheDocument();
+    // Columns: invested and current value (no per-unit prices).
+    expect(within(screen.getByRole('table')).queryByText('Avg price')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: /Invested/ })).toBeInTheDocument();
+    // A return bar replaces allocation.
+    expect(within(screen.getByRole('table')).queryByText('Allocation')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: /Return/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Page 2' }));
     expect(bodyRows()).toHaveLength(3);
@@ -48,8 +56,13 @@ describe('<HoldingsPage>', () => {
     await user.selectOptions(screen.getByLabelText('Filter by performance'), 'losers');
     expect(bodyRows()).toHaveLength(1);
     expect(within(bodyRows()[0]).getByText('HDFC ELSS')).toBeInTheDocument();
-    // No broker: a dash in the table (the Account filter still offers "Not specified")
-    expect(within(bodyRows()[0]).getAllByRole('cell')[2]).toHaveTextContent('—');
+    // The tiles add up only what the filter shows: one holding, ₹950 now on ₹1,000 invested.
+    expect(screen.getByText('Total holdings value').parentElement).toHaveTextContent('₹950');
+    expect(screen.getByText('Total holdings value').parentElement).toHaveTextContent('1 holdings');
+    expect(screen.getByText('Total invested').parentElement).toHaveTextContent('₹1,000');
+    // No Account or Units columns (the Account filter still offers "Not specified")
+    expect(within(screen.getByRole('table')).queryByRole('columnheader', { name: 'Account' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table')).queryByRole('columnheader', { name: /Units/ })).not.toBeInTheDocument();
     expect(within(screen.getByLabelText('Filter by account')).getByRole('option', { name: 'Not specified' })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('Filter by performance'), 'all');

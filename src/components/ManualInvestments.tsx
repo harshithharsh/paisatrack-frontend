@@ -1,19 +1,15 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { parseAmount } from '@/components/GoalForm';
-import { Change, Money } from '@/components/Money';
-import { Badge } from '@/components/ui/badge';
+import { Change } from '@/components/Money';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDeleteManualInvestment, useManualInvestments, useSaveManualInvestment } from '@/hooks/usePortfolio';
-import type { ManualInvestment, ManualInvestmentInput } from '@/lib/api';
-import { formatINR, formatQuantity } from '@/lib/format';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { api, type Holding, type ManualInvestmentInput } from '@/lib/api';
 
 /** Common types offered in the asset type field, alongside the ones already in the portfolio. */
-const SUGGESTED_TYPES = ['Fixed Deposits', 'Gold', 'Real Estate', 'Bonds', 'Mutual Funds', 'Indian Stocks', 'Crypto', 'Chit Fund', 'Others'];
+const SUGGESTED_TYPES = ['Fixed Deposits', 'Gold', 'Real Estate', 'Bonds', 'Mutual Funds', 'Indian Stocks', 'Crypto', 'Chit Fund', 'Watches', 'Others'];
 
 const fmtAmount = (n: number | null | undefined) =>
   n === null || n === undefined ? '' : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n);
@@ -38,26 +34,35 @@ export function validateManual(v: { name: string; assetType: string; quantity: s
 
 export function ManualInvestmentForm({
   initial,
+  defaultType = '',
   assetTypes,
   submitting,
   serverError,
   onSubmit,
   onCancel,
+  onDelete,
+  deleting,
 }: {
   initial?: ManualInvestmentInput;
+  /** Asset type filled in for a new investment (e.g. the tile it was added from). */
+  defaultType?: string;
   assetTypes: string[];
   submitting?: boolean;
   serverError?: string | null;
   onSubmit: (m: ManualInvestmentInput) => void;
   onCancel: () => void;
+  /** Shown only when editing. */
+  onDelete?: () => void;
+  deleting?: boolean;
 }) {
   const listId = useId();
   const [name, setName] = useState(initial?.name ?? '');
-  const [assetType, setAssetType] = useState(initial?.assetType ?? '');
+  const [assetType, setAssetType] = useState(initial?.assetType ?? defaultType);
   const [quantity, setQuantity] = useState(initial?.quantity != null ? String(initial.quantity) : '');
   const [invested, setInvested] = useState(fmtAmount(initial?.investedAmount));
   const [current, setCurrent] = useState(fmtAmount(initial?.currentValue));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirming, setConfirming] = useState(false);
 
   const options = [...new Set([...assetTypes, ...SUGGESTED_TYPES])];
   const cur = parseOptional(current).value;
@@ -78,142 +83,126 @@ export function ManualInvestmentForm({
     });
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs text-loss-ink">{errors[k]}</p>;
+  const label = 'block text-xs font-medium text-muted';
+  const field = 'mt-1 h-9 w-full';
+  const optional = <span className="font-normal text-muted/70"> · optional</span>;
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <label className="block lg:col-span-2">
-          <span className="text-sm font-medium">Name</span>
-          <Input className="mt-1 w-full" placeholder="e.g. SBI Fixed Deposit" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+        <label className="block sm:col-span-2">
+          <span className={label}>Name</span>
+          <Input className={field} placeholder="e.g. SBI Fixed Deposit" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
           {err('name')}
         </label>
         <label className="block">
-          <span className="text-sm font-medium">Asset type</span>
-          <Input className="mt-1 w-full" list={listId} placeholder="e.g. Fixed Deposits" value={assetType} maxLength={60} onChange={(e) => setAssetType(e.target.value)} />
+          <span className={label}>Asset type</span>
+          <Input className={field} list={listId} placeholder="e.g. Fixed Deposits" value={assetType} maxLength={60} onChange={(e) => setAssetType(e.target.value)} />
           <datalist id={listId}>{options.map((t) => <option key={t} value={t} />)}</datalist>
           {err('assetType')}
         </label>
         <label className="block">
-          <span className="text-sm font-medium">Current value (₹)</span>
-          <Input className="mt-1 w-full" inputMode="decimal" placeholder="e.g. 1,07,500" value={current} onChange={(e) => setCurrent(e.target.value)} />
-          {err('current')}
-        </label>
-        <label className="block">
-          <span className="text-sm font-medium">Invested (₹) <span className="font-normal text-muted">optional</span></span>
-          <Input className="mt-1 w-full" inputMode="decimal" placeholder="e.g. 1,00,000" value={invested} onChange={(e) => setInvested(e.target.value)} />
-          {err('invested')}
-        </label>
-        <label className="block sm:col-span-1">
-          <span className="text-sm font-medium">Quantity <span className="font-normal text-muted">optional</span></span>
-          <Input className="mt-1 w-full" inputMode="decimal" placeholder="units, grams…" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+          <span className={label}>Quantity{optional}</span>
+          <Input className={field} inputMode="decimal" placeholder="units, grams…" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
           {err('quantity')}
         </label>
+        <label className="block">
+          <span className={label}>Invested (₹){optional}</span>
+          <Input className={field} inputMode="decimal" placeholder="e.g. 1,00,000" value={invested} onChange={(e) => setInvested(e.target.value)} />
+          {err('invested')}
+        </label>
+        <label className="block">
+          <span className={label}>Current value (₹)</span>
+          <Input className={field} inputMode="decimal" placeholder="e.g. 1,07,500" value={current} onChange={(e) => setCurrent(e.target.value)} />
+          {err('current')}
+        </label>
       </div>
-      <p className="text-sm text-muted">
+      <p className="text-xs text-muted">
         {pnl === null ? 'Add the invested amount to see profit / loss.' : <>Profit / loss: <Change value={pnl} kind="money" showIcon={false} /></>}
       </p>
       {serverError && <p className="text-sm text-loss-ink" role="alert">{serverError}</p>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : initial ? 'Save changes' : 'Add investment'}</Button>
-        <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        {onDelete &&
+          (confirming ? (
+            <span className="inline-flex items-center gap-1">
+              <Button size="sm" type="button" variant="destructive" disabled={deleting} onClick={onDelete}>Delete</Button>
+              <Button size="sm" type="button" variant="ghost" onClick={() => setConfirming(false)}>Keep</Button>
+            </span>
+          ) : (
+            <Button size="sm" type="button" variant="ghost" className="text-loss-ink" onClick={() => setConfirming(true)}>Delete</Button>
+          ))}
+        <span className="ml-auto flex gap-2">
+          <Button size="sm" type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+          <Button size="sm" type="submit" disabled={submitting}>{submitting ? 'Saving…' : initial ? 'Save changes' : 'Add investment'}</Button>
+        </span>
       </div>
     </form>
   );
 }
 
-function Row({ m, onEdit }: { m: ManualInvestment; onEdit: () => void }) {
-  const del = useDeleteManualInvestment();
-  const [confirming, setConfirming] = useState(false);
-  const pnl = m.investedAmount !== null ? m.currentValue - m.investedAmount : null;
-  const ret = pnl !== null && m.investedAmount ? (pnl / m.investedAmount) * 100 : null;
-  return (
-    <TableRow>
-      <TableCell className="font-medium">{m.name}</TableCell>
-      <TableCell><Badge variant="neutral" className="whitespace-nowrap">{m.assetType}</Badge></TableCell>
-      <TableCell className="tabular text-right">{m.quantity === null ? '—' : formatQuantity(m.quantity)}</TableCell>
-      <TableCell className="text-right"><Money value={m.investedAmount} /></TableCell>
-      <TableCell className="text-right font-medium"><Money value={m.currentValue} /></TableCell>
-      <TableCell className="text-right"><Change value={pnl} kind="money" showIcon={false} /></TableCell>
-      <TableCell className="text-right"><Change value={ret} kind="pct" /></TableCell>
-      <TableCell className="text-right">
-        {confirming ? (
-          <span className="inline-flex items-center gap-1 whitespace-nowrap">
-            <Button size="sm" variant="destructive" onClick={() => del.mutate(m.id)} disabled={del.isPending}>Delete</Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Keep</Button>
-          </span>
-        ) : (
-          <span className="inline-flex gap-1">
-            <Button size="icon" variant="ghost" aria-label={`Edit ${m.name}`} onClick={onEdit}><Pencil /></Button>
-            <Button size="icon" variant="ghost" aria-label={`Delete ${m.name}`} onClick={() => setConfirming(true)}><Trash2 /></Button>
-          </span>
-        )}
-      </TableCell>
-    </TableRow>
-  );
-}
-
-/** Investments INDmoney doesn't track, entered by hand. They count everywhere a synced holding does. */
-export function ManualInvestmentsCard({ assetTypes }: { assetTypes: string[] }) {
-  const { data, isLoading, error } = useManualInvestments();
+/** Add (no id) or edit one of your own investments in a dialog. Used from Holdings and the Investments tiles. */
+export function ManualInvestmentDialog({ id, assetType, assetTypes, synced, onClose }: {
+  id?: number;
+  assetType?: string;
+  assetTypes: string[];
+  /**
+   * A synced holding (INDmoney, Upstox) to edit. Saving keeps your figures as your own entry and leaves the synced
+   * copy out from then on, so nothing counts twice and a sync doesn't overwrite your edit.
+   */
+  synced?: Holding;
+  onClose: () => void;
+}) {
+  const { data } = useManualInvestments();
   const save = useSaveManualInvestment();
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
-  const items = data?.investments ?? [];
-  const editingItem = typeof editing === 'number' ? items.find((m) => m.id === editing) : undefined;
-  const close = () => {
-    setEditing(null);
-    save.reset();
-  };
-
+  const del = useDeleteManualInvestment();
+  const qc = useQueryClient();
+  const takeOver = useMutation({
+    mutationFn: async (investment: ManualInvestmentInput) => {
+      await api.createManualInvestment(investment);
+      await api.hideHolding(synced!.assetName, synced!.broker);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries();
+      onClose();
+    },
+  });
+  const item = id === undefined ? undefined : data?.investments.find((m) => m.id === id);
+  if (id !== undefined && !item) return null;
+  if (synced) {
+    const from = synced.source === 'upstox' || (synced.broker ?? '').toLowerCase() === 'upstox' ? 'Upstox' : 'INDmoney';
+    return (
+      <Dialog title={`Edit “${synced.assetName}”`} onClose={onClose}>
+        <p className="mb-3 rounded-lg bg-background px-3 py-2 text-xs text-muted">
+          From {from}. Saving keeps your figures as your own entry; {from}’s copy is left out from then on, so its value
+          no longer updates by itself.
+        </p>
+        <ManualInvestmentForm
+          initial={{
+            name: synced.assetName, assetType: synced.assetType, quantity: synced.quantity,
+            investedAmount: synced.investedAmount, currentValue: synced.currentValue ?? 0,
+          }}
+          assetTypes={assetTypes}
+          submitting={takeOver.isPending}
+          serverError={takeOver.error?.message ?? null}
+          onCancel={onClose}
+          onSubmit={(investment) => takeOver.mutate(investment)}
+        />
+      </Dialog>
+    );
+  }
   return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between gap-4">
-        <CardTitle>Manual investments</CardTitle>
-        {editing === null && (
-          <Button size="sm" onClick={() => setEditing('new')}><Plus /> Add investment</Button>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {editing !== null && (
-          <div className="rounded-xl border border-border bg-background/60 p-4">
-            <p className="mb-3 text-sm font-semibold">{editingItem ? `Edit “${editingItem.name}”` : 'New investment'}</p>
-            <ManualInvestmentForm
-              key={editing}
-              initial={editingItem}
-              assetTypes={assetTypes}
-              submitting={save.isPending}
-              serverError={save.error?.message ?? null}
-              onCancel={close}
-              onSubmit={(investment) => save.mutate({ id: editingItem?.id, investment }, { onSuccess: close })}
-            />
-          </div>
-        )}
-        {isLoading && <Skeleton className="h-16 w-full" />}
-        {error && <p className="text-sm text-loss-ink">{error.message}</p>}
-        {items.length > 0 && (
-          <Table>
-            <TableHeader>
-              <tr>
-                <TableHead>Name</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead className="text-right">Quantity</TableHead>
-                <TableHead className="text-right">Invested</TableHead>
-                <TableHead className="text-right">Current value</TableHead>
-                <TableHead className="text-right">Profit / Loss</TableHead>
-                <TableHead className="text-right">Return</TableHead>
-                <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
-              </tr>
-            </TableHeader>
-            <TableBody>
-              {items.map((m) => <Row key={m.id} m={m} onEdit={() => setEditing(m.id)} />)}
-            </TableBody>
-          </Table>
-        )}
-        {items.length > 0 && (
-          <p className="text-xs text-muted tabular">
-            Total {formatINR(items.reduce((a, m) => a + m.currentValue, 0), { whole: true })} across {items.length} investment{items.length === 1 ? '' : 's'}.
-          </p>
-        )}
-      </CardContent>
-    </Card>
+    <Dialog title={item ? `Edit “${item.name}”` : assetType ? `Add to ${assetType}` : 'Add investment'} onClose={onClose}>
+      <ManualInvestmentForm
+        initial={item}
+        defaultType={assetType}
+        assetTypes={assetTypes}
+        submitting={save.isPending}
+        serverError={(save.error ?? del.error)?.message ?? null}
+        onCancel={onClose}
+        onSubmit={(investment) => save.mutate({ id: item?.id, investment }, { onSuccess: onClose })}
+        onDelete={item ? () => del.mutate(item.id, { onSuccess: onClose }) : undefined}
+        deleting={del.isPending}
+      />
+    </Dialog>
   );
 }

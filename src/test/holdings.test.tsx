@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HoldingsTable } from '@/components/HoldingsTable';
-import { SummaryCards } from '@/components/SummaryCards';
+import { MemoryRouter } from 'react-router-dom';
+import { DashboardTiles } from '@/components/SummaryCards';
 import type { Holding, Summary } from '@/lib/api';
 import { queryHoldings, summarizeByType } from '@/lib/holdings';
 
@@ -67,35 +68,37 @@ describe('<HoldingsTable>', () => {
   });
 });
 
-describe('<SummaryCards>', () => {
+describe('<DashboardTiles>', () => {
   it('shows Unavailable rather than zero for missing totals', () => {
     const s: Summary = {
       currency: 'INR', holdingsCount: 1, totalCurrentValue: 500, totalInvested: null, totalProfitLoss: null, returnPct: null,
       coverage: { withCurrentValue: 1, withCostBasis: 0, excludedOtherCurrency: 0 }, netWorth: null, liabilities: null,
     };
-    render(<SummaryCards summary={s} />);
-    expect(screen.getByText('₹500.00')).toBeInTheDocument();
-    expect(screen.getAllByText('Unavailable')).toHaveLength(3);
-    expect(screen.getAllByText('0 of 1 holdings report an invested amount')).toHaveLength(2);
+    render(<MemoryRouter><DashboardTiles summary={s} /></MemoryRouter>);
+    expect(screen.getByText('₹500')).toBeInTheDocument();
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('0 of 1 report cost')).toBeInTheDocument();
   });
 });
 
 describe('<NetWorthCard>', () => {
-  it('shows reported net worth and liabilities, linking to the Liabilities page', async () => {
-    const { NetWorthCard } = await import('@/components/SummaryCards');
+  it('shows PaisaTrack’s net worth with its breakdown, and liabilities linking to the Liabilities page', async () => {
+    const { DashboardTiles: NetWorthCard } = await import('@/components/SummaryCards');
     const { MemoryRouter } = await import('react-router-dom');
     const s: Summary = {
       currency: 'INR', holdingsCount: 1, totalCurrentValue: 1000, totalInvested: 500, totalProfitLoss: 500, returnPct: 100,
       coverage: { withCurrentValue: 1, withCostBasis: 1, excludedOtherCurrency: 0 },
-      netWorth: { value: 81025610.07, source: 'reported_by_indmoney' }, liabilities: { value: 1686707, source: 'reported_by_indmoney' },
+      netWorth: { value: 81025610.07, source: 'paisatrack', assets: 82712317.07, liabilities: 1686707 }, liabilities: { value: 1686707, source: 'reported_by_indmoney' },
     };
     const { unmount } = render(<MemoryRouter><NetWorthCard summary={s} /></MemoryRouter>);
-    expect(screen.getByText('₹8,10,25,610.07')).toBeInTheDocument();
-    expect(screen.getByText('₹16,86,707.00')).toBeInTheDocument();
+    expect(screen.getByText('₹8,10,25,610')).toBeInTheDocument();
+    expect(screen.getByText('₹16,86,707')).toBeInTheDocument();
+    expect(screen.getByText(/assets − .* owed/)).toBeInTheDocument();
+    expect(screen.queryByText(/As reported by INDmoney/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Liabilities/ })).toHaveAttribute('href', '/liabilities');
     unmount();
     render(<MemoryRouter><NetWorthCard summary={{ ...s, netWorth: null, liabilities: null }} /></MemoryRouter>);
-    expect(screen.getByText('Not reported by INDmoney')).toBeInTheDocument();
+    expect(screen.getByText('No holdings yet')).toBeInTheDocument();
   });
 });
 
@@ -156,17 +159,16 @@ describe('search by initials', () => {
   });
 });
 
-describe('Absolute return card', () => {
-  it('leads with the financial-assets return and shows the all-assets figure below', () => {
+describe('Gain / loss tile', () => {
+  it('shows the financial-assets return and the all-assets figure under the gain', () => {
     const s: Summary = {
       currency: 'INR', holdingsCount: 64, totalCurrentValue: 82630261, totalInvested: 2503703, totalProfitLoss: 80126558, returnPct: 3200.32,
       coverage: { withCurrentValue: 64, withCostBasis: 37, excludedOtherCurrency: 0 }, netWorth: null, liabilities: null,
       financial: { totalCurrentValue: 2153088, totalInvested: 1851530, totalProfitLoss: 301558, returnPct: 16.29, withCurrentValue: 61, withCostBasis: 34 },
     };
-    render(<SummaryCards summary={s} />);
-    expect(screen.getByText('Absolute return')).toBeInTheDocument();
+    render(<MemoryRouter><DashboardTiles summary={s} /></MemoryRouter>);
+    expect(screen.getByText('Gain / loss')).toBeInTheDocument();
     expect(screen.getByText('+16.29%')).toBeInTheDocument();
-    expect(screen.getByText('Financial assets · since purchase')).toBeInTheDocument();
     expect(screen.getByText('+3200.32%')).toBeInTheDocument();
   });
 });

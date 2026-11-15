@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { PHYSICAL_ASSET_TYPES } from '@/components/AllocationDonut';
-import { PerformanceLine } from '@/components/charts';
+import { PortfolioHistory } from '@/components/PortfolioHistory';
 import { parseAmount } from '@/components/GoalForm';
 import { LoadError, Unavailable } from '@/components/states';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { AllocationSlice, PerformanceResponse } from '@/lib/api';
@@ -71,7 +71,7 @@ export function ProjectionPanel({ allocation }: { allocation: AllocationSlice[] 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
         <div>
           <label htmlFor="proj-rate" className="text-xs font-medium text-muted">Expected return per year</label>
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <div className="relative">
               <Input
                 id="proj-rate"
@@ -151,7 +151,7 @@ export function ProjectionPanel({ allocation }: { allocation: AllocationSlice[] 
                   <p className={cn('mt-0.5 text-xs tabular', growth >= 0 ? 'text-gain-ink' : 'text-loss-ink')}>
                     {growth >= 0 ? '+' : '−'}{formatINR(Math.abs(growth), { whole: true })} growth
                   </p>
-                  {monthly > 0 && <p className="text-[11px] text-muted tabular">on {formatINR(p.contributed, { whole: true })} put in</p>}
+                  {monthly > 0 && <p className="text-[0.6875rem] text-muted tabular">on {formatINR(p.contributed, { whole: true })} put in</p>}
                 </li>
               );
             })}
@@ -182,9 +182,6 @@ export function ProjectionPanel({ allocation }: { allocation: AllocationSlice[] 
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-          <p className="text-xs text-muted">
-            What-if only: assumes a constant {rate}% a year{monthly > 0 ? ` and ${formatINR(monthly, { whole: true })} added each month` : ''}. Real returns vary and aren't guaranteed. Not investment advice.
-          </p>
         </>
       )}
     </div>
@@ -198,15 +195,12 @@ export function PortfolioValueCard({ performance, allocation, loading, error }: 
   loading?: boolean;
   error?: Error | null;
 }) {
-  const [tab, setTab] = useState<'projection' | 'history'>('projection');
+  const [tab, setTab] = useState<'projection' | 'history'>('history');
   return (
     <Card>
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
         <div>
           <CardTitle>Portfolio value over time</CardTitle>
-          <CardDescription>
-            {tab === 'projection' ? 'What your portfolio could be worth in 1, 2, 5 and 10 years' : performance?.note ?? "Built from this app's sync history"}
-          </CardDescription>
         </div>
         <div className="flex overflow-hidden rounded-lg border border-border" role="tablist" aria-label="Portfolio value view">
           {(['projection', 'history'] as const).map((t) => (
@@ -216,7 +210,7 @@ export function PortfolioValueCard({ performance, allocation, loading, error }: 
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={cn('h-8 px-3 text-sm transition-colors', tab === t ? 'bg-navy font-medium text-white' : 'text-muted hover:bg-background')}
+              className={cn('h-8 px-3 text-xs transition-colors', tab === t ? 'bg-navy font-medium text-white' : 'text-muted hover:bg-background')}
             >
               {t === 'projection' ? 'Projection' : 'History'}
             </button>
@@ -230,7 +224,7 @@ export function PortfolioValueCard({ performance, allocation, loading, error }: 
           (allocation && allocation.length ? <ProjectionPanel allocation={allocation} /> : <Unavailable>Sync your portfolio to see a projection.</Unavailable>)}
         {!loading && !error && tab === 'history' &&
           performance &&
-          (performance.available ? <PerformanceLine points={performance.points} /> : <Unavailable>{performance.reason}</Unavailable>)}
+          (performance.available ? <PortfolioHistory points={performance.points} /> : <Unavailable>{performance.reason}</Unavailable>)}
       </CardContent>
     </Card>
   );

@@ -39,6 +39,18 @@
   --color-warn-ink: #8a6100;    /* attention text */
 }
 
+/*
+ * Everything is sized in rem, so this one value scales the whole app, text, spacing, icons and cards
+ * alike, the way browser zoom does. At 87.5% a page fits well on a laptop screen; phones keep 100% so
+ * small text stays readable. As a percentage it still follows the reader's own default text size.
+ * (Media queries measure rem against the browser default, so 64rem here is 1024px.)
+ */
+@media (min-width: 64rem) {
+  html {
+    font-size: 87.5%;
+  }
+}
+
 body {
   background: var(--color-background);
   color: var(--color-ink);
@@ -48,4 +60,15 @@ body {
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A grid with no column template sizes its implicit column to its widest content, so one wide table
+ * or large number pushes the page sideways on phones. Default every grid to one column that fits;
+ * any grid-cols-* utility still overrides this, because utilities come after the base layer.
+ */
+@layer base {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

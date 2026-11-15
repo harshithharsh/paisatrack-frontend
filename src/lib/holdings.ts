@@ -1,4 +1,5 @@
-import type { Holding } from './api';
+import type { FinancialTotals, Holding, Summary } from './api';
+import { PHYSICAL_ASSET_TYPES } from '@/components/AllocationDonut';
 
 export type SortKey =
   | 'assetName' | 'assetType' | 'quantity' | 'investedAmount' | 'currentValue' | 'profitLoss' | 'returnPct' | 'dayChange';
@@ -144,4 +145,47 @@ export function summarizeByType(holdings: Holding[]): TypeSummary[] {
       return { assetType, count: hs.length, currentValue, investedCovered, profitLoss, returnPct };
     })
     .sort((a, b) => (b.currentValue ?? -1) - (a.currentValue ?? -1));
+}
+
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const pctOf = (part: number | null, whole: number | null) => (part === null || !whole ? null : r2((part / whole) * 100));
+
+function totalsOf(rows: Holding[]): FinancialTotals {
+  const valued = rows.filter((h) => h.currency === 'INR' && h.currentValue !== null);
+  const covered = valued.filter((h) => h.investedAmount !== null);
+  const sum = (xs: number[]) => r2(xs.reduce((a, b) => a + b, 0));
+  const totalCurrentValue = valued.length ? sum(valued.map((h) => h.currentValue!)) : null;
+  const totalInvested = covered.length ? sum(covered.map((h) => h.investedAmount!)) : null;
+  const totalProfitLoss = covered.length ? r2(sum(covered.map((h) => h.currentValue!)) - totalInvested!) : null;
+  return { totalCurrentValue, totalInvested, totalProfitLoss, returnPct: pctOf(totalProfitLoss, totalInvested), withCurrentValue: valued.length, withCostBasis: covered.length };
+}
+
+/**
+ * The Holdings tiles for whatever is in view: the same sums the server makes for the whole portfolio
+ * (rupee holdings only; invested and gain only over holdings that report a cost).
+ */
+export function summarizeHoldings(rows: Holding[]): Summary {
+  const t = totalsOf(rows);
+  const valued = rows.filter((h) => h.currency === 'INR' && h.currentValue !== null);
+  const withDay = valued.filter((h) => h.dayChange !== null && h.dayChange !== undefined);
+  const dayChange = withDay.length ? r2(withDay.reduce((a, h) => a + h.dayChange!, 0)) : null;
+  const yesterday = withDay.length ? withDay.reduce((a, h) => a + h.currentValue! - h.dayChange!, 0) : null;
+  const financialRows = rows.filter((h) => !PHYSICAL_ASSET_TYPES.has(h.assetType));
+  return {
+    currency: 'INR',
+    holdingsCount: rows.length,
+    totalCurrentValue: t.totalCurrentValue,
+    totalInvested: t.totalInvested,
+    totalProfitLoss: t.totalProfitLoss,
+    returnPct: t.returnPct,
+    coverage: { withCurrentValue: t.withCurrentValue, withCostBasis: t.withCostBasis, excludedOtherCurrency: rows.length - rows.filter((h) => h.currency === 'INR').length },
+    // Only worth a separate line when some of the holdings in view are physical assets.
+    financial: financialRows.length && financialRows.length < rows.length ? totalsOf(financialRows) : null,
+    dayChange,
+    dayChangePct: pctOf(dayChange, yesterday),
+    dayChangeCoverage: withDay.length,
+    netWorth: null,
+    liabilities: null,
+  };
 }

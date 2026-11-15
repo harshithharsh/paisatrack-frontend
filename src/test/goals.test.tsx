@@ -5,7 +5,8 @@ import { GoalsChart } from '@/components/GoalProgress';
 import type { GoalProgress } from '@/lib/api';
 
 const g = (o: Partial<GoalProgress>): GoalProgress => ({
-  id: 1, name: 'Retirement', targetAmount: 1000000, targetDate: '2045-01-01', assetTypes: ['EPF'], holdings: [], missingHoldings: [],
+  id: 1, name: 'Retirement', kind: 'save', targetAmount: 1000000, targetDate: '2045-01-01', assetTypes: ['EPF'], holdings: [], missingHoldings: [],
+  liabilities: [], budgetItemIds: [], outstandingAmount: null, missingLiabilities: [], budget: null,
   createdAt: '', updatedAt: '', currentAmount: 250000, progressPct: 25, remainingAmount: 750000,
   monthsLeft: 218, monthlyNeeded: 3440.37, status: 'on_track', missingAssetTypes: [], startAmount: 200000,
   startDate: '2026-01-01', closedAt: null, closedAmount: null, enabled: true, expectedAmount: 240000, expectedPct: 24, shortfall: 0, ...o,
@@ -44,7 +45,9 @@ describe('<GoalForm>', () => {
     await user.click(screen.getByRole('checkbox', { name: /EPF/ }));
     expect(screen.getByText(/20% of target/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add goal' }));
-    expect(onSubmit).toHaveBeenCalledWith({ name: 'House', targetAmount: 1000000, targetDate: '2030-06-30', assetTypes: ['EPF'], holdings: [] });
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: 'House', kind: 'save', targetAmount: 1000000, targetDate: '2030-06-30', assetTypes: ['EPF'], holdings: [], liabilities: [], budgetItemIds: [],
+    });
   });
 });
 
@@ -104,7 +107,6 @@ describe('<GoalsPage> on/off switch', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/goals/1/enabled', expect.objectContaining({ method: 'PATCH', body: '{"enabled":false}' }));
     expect(await screen.findByRole('switch', { name: 'Switch on Retirement' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getAllByText('Paused').length).toBeGreaterThan(0);
-    expect(screen.getByText(/isn't shown on the Dashboard/)).toBeInTheDocument();
   });
 });
 
@@ -167,14 +169,82 @@ describe('<GoalForm> holding picker', () => {
     await user.click(screen.getByRole('checkbox', { name: /Mutual Funds/ }));
     await user.click(screen.getByRole('button', { name: 'Add goal' }));
     expect(onSubmit).toHaveBeenCalledWith({
-      name: 'BMW M340i', targetAmount: 8000000, targetDate: '2030-10-31', assetTypes: [],
-      holdings: [{ key: 'elss', name: 'HDFC ELSS Tax Saver', assetType: 'Mutual Funds' }],
+      name: 'BMW M340i', kind: 'save', targetAmount: 8000000, targetDate: '2030-10-31', assetTypes: [],
+      holdings: [{ key: 'elss', name: 'HDFC ELSS Tax Saver', assetType: 'Mutual Funds' }], liabilities: [], budgetItemIds: [],
     });
   });
 });
 
-describe('<GoalsPage> edit placement', () => {
-  it('opens the edit form directly below the goal being edited', async () => {
+describe('<GoalForm> pay-off goals', () => {
+  it('picks debts and Budget lines instead of a target amount', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <GoalForm
+        available={[{ assetType: 'EPF', currentValue: 1 }]}
+        availableLiabilities={[
+          { key: 'indmoney:credit_card:HDFC Regalia', name: 'HDFC Regalia', kind: 'credit_card', source: 'indmoney', amount: 69852 },
+          { key: 'manual:3', name: 'Gold Loan', kind: 'loan', source: 'manual', amount: 92000 },
+        ]}
+        availableBudgetLines={[{ id: 9, name: 'Gold loan EMI', planned: 10000, category: 'Debt Repayment / EMI' }]}
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Pay off debts' }));
+    expect(screen.queryByLabelText(/Target amount/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Whole asset types that count')).not.toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('e.g. Clear credit cards'), 'Debt free');
+    await user.type(screen.getByLabelText('Target date'), '2027-12-31');
+    await user.click(screen.getByRole('button', { name: 'Add goal' }));
+    expect(screen.getByText('Pick at least one loan or card to pay off')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('checkbox', { name: /HDFC Regalia/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Gold Loan/ }));
+    expect(screen.getByText('₹1,61,852')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /Gold loan EMI/ }));
+    expect(screen.getByText(/Your budget plans/)).toHaveTextContent('₹10,000 a month');
+    await user.click(screen.getByRole('button', { name: 'Add goal' }));
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: 'Debt free', kind: 'payoff', targetAmount: 161852, targetDate: '2027-12-31', assetTypes: [], holdings: [],
+      liabilities: [
+        { key: 'indmoney:credit_card:HDFC Regalia', name: 'HDFC Regalia', kind: 'credit_card' },
+        { key: 'manual:3', name: 'Gold Loan', kind: 'loan' },
+      ],
+      budgetItemIds: [9],
+    });
+  });
+
+  it('shows paid off, still owed, and whether the budgeted EMI covers the monthly need', async () => {
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { MemoryRouter } = await import('react-router-dom');
+    const { GoalsPage } = await import('@/pages/GoalsPage');
+    const payoff = g({
+      id: 5, name: 'Clear gold loan', kind: 'payoff', targetAmount: 92000, currentAmount: 12000, outstandingAmount: 80000, remainingAmount: 80000,
+      progressPct: 13.04, monthlyNeeded: 13333.33, monthsLeft: 6, assetTypes: [], startAmount: 0,
+      liabilities: [{ key: 'manual:3', name: 'Gold Loan', kind: 'loan' }], budgetItemIds: [9],
+      budget: { lines: [{ id: 9, name: 'Gold loan EMI', planned: 10000, paidThisMonth: 10000 }], planned: 10000, paidThisMonth: 10000 },
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      dataSource: 'indmoney', asOf: null, basis: '', overlappingAssetTypes: [], availableAssetTypes: [], availableHoldings: [],
+      availableLiabilities: [], availableBudgetLines: [], goals: [payoff],
+    }), { status: 200 })));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={qc}><MemoryRouter><GoalsPage /></MemoryRouter></QueryClientProvider>);
+    // The tile says what it is; opening it shows the detail.
+    const user = userEvent.setup();
+    expect(await screen.findByText(/^Pay off ₹92K/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open Clear gold loan' }));
+    expect(screen.getByText('Pay off ₹92,000 by 1 Jan 2045', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('paid off')).toBeInTheDocument();
+    expect(screen.getByText('Still owed')).toBeInTheDocument();
+    expect(screen.getByText('₹3,333/mo short')).toBeInTheDocument();
+    expect(screen.getByText(/paid this month/)).toHaveTextContent('₹10,000');
+  });
+});
+
+describe('<GoalsPage> editing', () => {
+  it('opens the edit form for that goal in a dialog', async () => {
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
     const { MemoryRouter } = await import('react-router-dom');
     const { GoalsPage } = await import('@/pages/GoalsPage');
@@ -190,14 +260,12 @@ describe('<GoalsPage> edit placement', () => {
       </QueryClientProvider>,
     );
     await user.click(await screen.findByRole('button', { name: 'Edit Second goal' }));
-    const heading = screen.getByText('Edit “Second goal”');
-    const order = (el: Element, other: Element) => el.compareDocumentPosition(other);
-    // form comes after the second card and before the third
-    expect(order(screen.getByText('Second goal', { selector: 'h3' }), heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(order(heading, screen.getByText('Third goal', { selector: 'h3' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByPlaceholderText('e.g. Retirement')).toHaveValue('Second goal');
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add goal/ })).not.toBeInTheDocument();
+    const { within } = await import('@testing-library/react');
+    const dialog = screen.getByRole('dialog', { name: 'Edit “Second goal”' });
+    expect(within(dialog).getByPlaceholderText('e.g. Retirement')).toHaveValue('Second goal');
+    expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+    // Each goal is a tile with its own actions.
+    expect(within(screen.getByRole('list', { name: 'Goals' })).getAllByRole('listitem')).toHaveLength(3);
   });
 });
 

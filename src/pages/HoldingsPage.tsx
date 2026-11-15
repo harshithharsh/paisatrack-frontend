@@ -1,16 +1,22 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Coins, Database, LayoutGrid, List, Search, TrendingUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Coins, Database, LayoutGrid, List, Pencil, Plus, Search, Trash2, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ManualInvestmentDialog } from '@/components/ManualInvestments';
 import { Change, Money } from '@/components/Money';
+import { ReturnBar } from '@/components/ReturnBar';
 import { LoadError, NoData } from '@/components/states';
 import { Card } from '@/components/ui/card';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input, Select } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useHoldings, useSummary } from '@/hooks/usePortfolio';
+import { useHoldings } from '@/hooks/usePortfolio';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { api } from '@/lib/api';
 import type { Holding, Summary } from '@/lib/api';
 import { assetStyle, initialsOf } from '@/lib/assetStyle';
-import { formatDateTime, formatQuantity, formatShare } from '@/lib/format';
 import {
-  accountsOf, assetTypesOf, avgPrice, currentPrice, pageList, paginate, queryHoldings,
+  accountsOf, assetTypesOf, pageList, paginate, queryHoldings, summarizeHoldings,
   type Performance, type SortDir, type SortKey,
 } from '@/lib/holdings';
 import { cn } from '@/lib/utils';
@@ -29,55 +35,41 @@ function AssetPill({ type }: { type: string }) {
 function Avatar({ h }: { h: Holding }) {
   const s = assetStyle(h.assetType);
   return (
-    <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold" style={{ background: s.bg, color: s.ink }}>
+    <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-bold" style={{ background: s.bg, color: s.ink }}>
       {initialsOf(h.assetName)}
     </span>
   );
 }
 
-function AllocationBar({ pct }: { pct: number | null }) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-11 shrink-0 text-right text-xs tabular text-muted">{formatShare(pct)}</span>
-      <span className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-background ring-1 ring-inset ring-border">
-        <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.min(pct ?? 0, 100)}%`, minWidth: pct ? 3 : 0 }} />
-      </span>
-    </div>
-  );
-}
-
-/** Two-line gain/loss: amount, then % below. */
+/** Gain/loss amount; the % is shown by the return bar next to it. */
 function GainLoss({ h }: { h: Holding }) {
   if (h.profitLoss === null) return <span className="text-xs italic text-muted">Unavailable</span>;
-  return (
-    <span className="flex flex-col items-end leading-tight">
-      <Change value={h.profitLoss} kind="money" showIcon={false} className="font-medium" />
-      <Change value={h.returnPct} kind="pct" showIcon={false} className="text-xs" />
-    </span>
-  );
+  return <Change value={h.profitLoss} kind="money" whole showIcon={false} className="font-medium" />;
 }
 
-const subtitleOf = (h: Holding) => (h.source === 'manual' ? 'Added by you' : h.symbol ?? (h.assetName.includes('(total') ? 'Asset-type total' : '—'));
+/** A second line only for INDmoney's asset-type totals (e.g. Gold), which have no position detail. */
+const subtitleOf = (h: Holding) =>
+  h.assetName.includes('(total') ? 'Asset-type total' : '—';
 
 /* ---------- KPI cards ---------- */
 
 function Kpi({ icon, label, children, sub, tone = 'brand' }: { icon: ReactNode; label: string; children: ReactNode; sub?: ReactNode; tone?: 'brand' | 'blue' | 'gold' }) {
   const tones = { brand: 'bg-brand-soft text-brand-ink', blue: 'bg-[#e8f1fd] text-[#1d5fb8]', gold: 'bg-warn-soft text-warn-ink' };
   return (
-    <Card className="flex items-start gap-4 p-5">
-      <span className={cn('flex size-12 shrink-0 items-center justify-center rounded-xl [&_svg]:size-6', tones[tone])}>{icon}</span>
+    <Card className="flex min-w-0 items-center gap-2.5 px-3 py-2.5">
+      <span className={cn('hidden size-8 shrink-0 sm:flex items-center justify-center rounded-lg [&_svg]:size-4', tones[tone])}>{icon}</span>
       <div className="min-w-0">
-        <p className="text-sm text-muted">{label}</p>
-        <div className="mt-1 text-2xl font-semibold tracking-tight">{children}</div>
-        {sub && <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">{sub}</div>}
+        <p className="truncate text-[0.6875rem] text-muted">{label}</p>
+        <div className="truncate whitespace-nowrap text-base font-semibold leading-tight tracking-tight">{children}</div>
+        {sub && <div className="flex items-center gap-x-2 overflow-hidden whitespace-nowrap text-[0.6875rem]">{sub}</div>}
       </div>
     </Card>
   );
 }
 
-function HoldingsKpis({ s }: { s: Summary }) {
+export function HoldingsKpis({ s }: { s: Summary }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Kpi icon={<Coins />} label="Total holdings value" sub={<span className="text-xs text-muted">{s.coverage.withCurrentValue} holdings</span>}>
         <Money value={s.totalCurrentValue} whole />
       </Kpi>
@@ -117,46 +109,93 @@ function HoldingsKpis({ s }: { s: Summary }) {
   );
 }
 
+/** True below the sm breakpoint (640px), where Holdings shows cards instead of the wide table. */
+function useIsPhone() {
+  const query = '(max-width: 639px)';
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return phone;
+}
+
 /* ---------- list + grid ---------- */
 
 const SORTS: { value: string; label: string; key: SortKey; dir: SortDir }[] = [
+  { value: 'returnPct', label: 'Highest return', key: 'returnPct', dir: 'desc' },
   { value: 'currentValue', label: 'Current value', key: 'currentValue', dir: 'desc' },
   { value: 'profitLoss', label: 'Gain / loss', key: 'profitLoss', dir: 'desc' },
-  { value: 'returnPct', label: 'Return %', key: 'returnPct', dir: 'desc' },
   { value: 'dayChange', label: 'Day change', key: 'dayChange', dir: 'desc' },
   { value: 'investedAmount', label: 'Invested', key: 'investedAmount', dir: 'desc' },
   { value: 'assetName', label: 'Name (A–Z)', key: 'assetName', dir: 'asc' },
 ];
 
-const COLUMNS: { key: SortKey | null; label: string; right?: boolean }[] = [
+/** Fixed widths for every column but Name, which takes the rest, so rows and headings line up. */
+const COLUMNS: { key: SortKey | null; label: string; right?: boolean; center?: boolean; width?: string }[] = [
   { key: 'assetName', label: 'Name' },
-  { key: 'assetType', label: 'Asset class' },
-  { key: null, label: 'Account' },
-  { key: 'quantity', label: 'Units', right: true },
-  { key: null, label: 'Avg price', right: true },
-  { key: null, label: 'Price', right: true },
-  { key: 'currentValue', label: 'Current value', right: true },
-  { key: 'profitLoss', label: 'Gain / loss', right: true },
-  { key: null, label: 'Allocation' },
+  { key: 'assetType', label: 'Asset class', width: 'w-40' },
+  { key: 'investedAmount', label: 'Invested', right: true, width: 'w-36' },
+  { key: 'currentValue', label: 'Current value', right: true, width: 'w-40' },
+  { key: 'profitLoss', label: 'Gain / loss', right: true, width: 'w-40' },
+  { key: 'returnPct', label: 'Return', width: 'w-60' },
+  { key: null, label: 'Actions', center: true, width: 'w-20' },
 ];
+const cell = (i: number) => cn('px-3', i === 0 && 'pl-5', i === COLUMNS.length - 1 && 'pr-5');
 
-const price = (n: number | null) =>
-  n === null ? <span className="text-muted">—</span> : new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+/** Your own investments can be edited from the list ("manual-12" → 12). */
+const manualIdOf = (h: Holding) => (h.source === 'manual' ? Number(h.id.replace(/^manual-/, '')) : null);
 
-function HoldingsList({ rows, share, sortKey, sortDir, onSort }: {
+/**
+ * Confirms removing a holding. Your own entry is deleted; a synced one (INDmoney, Upstox) can't be deleted at the
+ * source, so PaisaTrack leaves it out from now on, including after future syncs.
+ */
+function RemoveHoldingDialog({ h, onClose }: { h: Holding; onClose: () => void }) {
+  const qc = useQueryClient();
+  const manualId = manualIdOf(h);
+  const remove = useMutation({
+    mutationFn: () => (manualId !== null ? api.deleteManualInvestment(manualId) : api.hideHolding(h.assetName, h.broker)),
+    onSuccess: () => {
+      qc.invalidateQueries();
+      onClose();
+    },
+  });
+  const source = h.source === 'upstox' || (h.broker ?? '').toLowerCase() === 'upstox' ? 'Upstox' : 'INDmoney';
+  return (
+    <Dialog title={`Delete “${h.assetName}”?`} onClose={onClose} className="max-w-md">
+      <p className="text-sm text-muted">
+        {manualId !== null
+          ? 'This removes it from PaisaTrack for good, along with its value in every total.'
+          : `It stays in ${source}; PaisaTrack will leave it out of Holdings and every total, including after future syncs.`}
+      </p>
+      {remove.error && <p className="mt-2 text-sm text-loss-ink" role="alert">{remove.error.message}</p>}
+      <div className="mt-4 flex justify-end gap-2 border-t border-border pt-3">
+        <Button size="sm" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button size="sm" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
+          {remove.isPending ? 'Deleting…' : 'Delete'}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+function HoldingsList({ rows, sortKey, sortDir, onSort, onEdit, onDelete }: {
   rows: Holding[];
-  share: (h: Holding) => number | null;
   sortKey: SortKey;
   sortDir: SortDir;
   onSort: (k: SortKey) => void;
+  onEdit: (h: Holding) => void;
+  onDelete: (h: Holding) => void;
 }) {
   return (
-    <div className="w-full overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="border-y border-border bg-background/60">
+    <table className="w-full min-w-[68rem] table-fixed text-sm">
+        <thead className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--color-border)]">
           <tr>
             {COLUMNS.map((c, i) => (
-              <th key={i} scope="col" className={cn('whitespace-nowrap px-2.5 py-3 text-xs font-semibold text-ink', c.right ? 'text-right' : 'text-left', i === 0 && 'pl-5')}
+              <th key={i} scope="col" className={cn('whitespace-nowrap py-2.5 text-xs font-semibold text-ink', cell(i), c.width, c.right ? 'text-right' : c.center ? 'text-center' : 'text-left')}
                 aria-sort={c.key && c.key === sortKey ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}>
                 {c.key ? (
                   <button type="button" onClick={() => onSort(c.key!)} className={cn('inline-flex items-center gap-1 hover:text-brand-ink', c.right && 'flex-row-reverse')}>
@@ -171,39 +210,60 @@ function HoldingsList({ rows, share, sortKey, sortDir, onSort }: {
         <tbody className="divide-y divide-border">
           {rows.map((h) => (
             <tr key={h.id} className="hover:bg-background/60">
-              <td className="py-3 pl-5 pr-3">
-                <div className="flex min-w-[200px] max-w-[250px] items-center gap-3">
+              <td className={cn('py-2.5', cell(0))}>
+                <div className="flex min-w-0 items-center gap-3">
                   <Avatar h={h} />
                   <div className="min-w-0">
                     <p className="truncate font-medium" title={h.assetName}>{h.assetName}</p>
-                    <p className="truncate text-xs text-muted">{subtitleOf(h)}</p>
+                    {subtitleOf(h) !== '—' && <p className="truncate text-xs text-muted">{subtitleOf(h)}</p>}
                   </div>
                 </div>
               </td>
-              <td className="px-2.5 py-3"><AssetPill type={h.assetType} /></td>
-              <td className="whitespace-nowrap px-2.5 py-3">{h.broker ?? <span className="text-muted">—</span>}</td>
-              <td className="whitespace-nowrap px-2.5 py-3 text-right tabular">{h.quantity === null ? <span className="text-muted">—</span> : formatQuantity(h.quantity)}</td>
-              <td className="whitespace-nowrap px-2.5 py-3 text-right tabular">{price(avgPrice(h))}</td>
-              <td className="whitespace-nowrap px-2.5 py-3 text-right tabular">{price(currentPrice(h))}</td>
-              <td className="whitespace-nowrap px-2.5 py-3 text-right font-semibold">
+              <td className={cn('py-2.5', cell(1))}><AssetPill type={h.assetType} /></td>
+              <td className={cn('whitespace-nowrap py-2.5 text-right tabular', cell(2))}>
+                {h.investedAmount === null ? <span className="text-muted">—</span> : <Money value={h.investedAmount} whole />}
+              </td>
+              <td className={cn('whitespace-nowrap py-2.5 text-right font-semibold', cell(3))}>
                 <Money value={h.currentValue} whole />
                 {h.dayChange != null && h.dayChange !== 0 && (
-                  <span className="block text-[11px] font-normal" title="Change since the previous trading day">
+                  <span className="block text-[0.6875rem] font-normal" title="Change since the previous trading day">
                     <Change value={h.dayChange} kind="money" showIcon={false} /> today
                   </span>
                 )}
               </td>
-              <td className="whitespace-nowrap px-2.5 py-3 text-right"><GainLoss h={h} /></td>
-              <td className="px-2.5 py-3 pr-5"><AllocationBar pct={share(h)} /></td>
+              <td className={cn('whitespace-nowrap py-2.5 text-right', cell(4))}><GainLoss h={h} /></td>
+              <td className={cn('py-2.5', cell(5))}><ReturnBar pct={h.returnPct} /></td>
+              {/* Edit and delete work for every holding; a synced one becomes your own entry when edited, or is left out when deleted. */}
+              <td className={cn('py-2.5', cell(6))}>
+                <span className="flex items-center justify-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(h)}
+                    aria-label={`Edit ${h.assetName}`}
+                    title="Edit"
+                    className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-background hover:text-ink"
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(h)}
+                    aria-label={`Delete ${h.assetName}`}
+                    title="Delete"
+                    className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-loss-soft hover:text-loss-ink"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </span>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
   );
 }
 
-function HoldingsGrid({ rows, share }: { rows: Holding[]; share: (h: Holding) => number | null }) {
+function HoldingsGrid({ rows }: { rows: Holding[] }) {
   return (
     <ul className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3" aria-label="Holdings">
       {rows.map((h) => (
@@ -223,7 +283,7 @@ function HoldingsGrid({ rows, share }: { rows: Holding[]; share: (h: Holding) =>
             </div>
             <GainLoss h={h} />
           </div>
-          <div className="mt-3"><AllocationBar pct={share(h)} /></div>
+          <div className="mt-3"><ReturnBar pct={h.returnPct} /></div>
         </li>
       ))}
     </ul>
@@ -242,30 +302,29 @@ function readView(): 'list' | 'grid' {
 
 export function HoldingsPage() {
   const { data, isLoading, error } = useHoldings();
-  const summary = useSummary();
 
   const [search, setSearch] = useState('');
   const [assetType, setAssetType] = useState('all');
   const [account, setAccount] = useState('all');
   const [performance, setPerformance] = useState<Performance>('all');
-  const [sortKey, setSortKey] = useState<SortKey>('currentValue');
+  // Always opens sorted by return, best first.
+  const [sortKey, setSortKey] = useState<SortKey>('returnPct');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [view, setView] = useState<'list' | 'grid'>(readView);
+  const isPhone = useIsPhone();
+  const [dialog, setDialog] = useState<{ id?: number; synced?: Holding } | null>(null);
+  const [removing, setRemoving] = useState<Holding | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(25);
 
   const holdings = data?.holdings ?? [];
   const types = useMemo(() => assetTypesOf(holdings), [holdings]);
   const accounts = useMemo(() => accountsOf(holdings), [holdings]);
-  const total = useMemo(
-    () => holdings.filter((h) => h.currency === 'INR' && h.currentValue !== null).reduce((a, h) => a + h.currentValue!, 0),
-    [holdings],
-  );
-  const share = (h: Holding) => (total > 0 && h.currentValue !== null && h.currency === 'INR' ? (h.currentValue / total) * 100 : null);
   const rows = useMemo(
     () => queryHoldings(holdings, { search, assetType, account, performance, sortKey, sortDir }),
     [holdings, search, assetType, account, performance, sortKey, sortDir],
   );
+  const tiles = useMemo(() => summarizeHoldings(rows), [rows]);
   const paged = paginate(rows, page, pageSize);
 
   useEffect(() => setPage(1), [search, assetType, account, performance, sortKey, sortDir, pageSize]);
@@ -285,47 +344,38 @@ export function HoldingsPage() {
       setSortDir(k === 'assetName' || k === 'assetType' ? 'asc' : 'desc');
     }
   };
-  const sortValue = SORTS.find((s) => s.key === sortKey)?.value ?? 'currentValue';
+  const sortValue = SORTS.find((s) => s.key === sortKey)?.value ?? 'returnPct';
 
   if (error) return <LoadError error={error} />;
   if (data && !data.available) return <NoData reason={data.reason} />;
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-navy">All Holdings</h2>
-        </div>
-        {data?.asOf && (
-          <span className="inline-flex items-center gap-2 text-xs text-muted">
-            <span className="size-2 rounded-full bg-gain" aria-hidden /> Data as of {formatDateTime(data.asOf)}
-          </span>
-        )}
-      </div>
+    // On large screens the page fills the window above the footer and the table scrolls inside its card.
+    <div className="space-y-4 lg:flex lg:h-[calc(100dvh-10.25rem)] lg:flex-col lg:gap-3 lg:space-y-0">
+      {/* The tiles follow the search and filters: they add up exactly the holdings in the list. */}
+      <div className="shrink-0">{data ? <HoldingsKpis s={tiles} /> : <Skeleton className="h-20 w-full" />}</div>
 
-      {summary.data?.summary ? <HoldingsKpis s={summary.data.summary} /> : <Skeleton className="h-28 w-full" />}
-
-      <Card className="overflow-hidden">
-        <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-end">
+      <Card className="overflow-hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-border p-3 lg:flex-row lg:items-end">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <Input aria-label="Search holdings" placeholder="Search holdings (e.g. TCS, HDFC, fund name)" className="h-10 w-full pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input aria-label="Search holdings" placeholder="Search holdings (e.g. TCS, HDFC, fund name)" className="h-9 w-full pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:flex">
             <Filter label="Asset class">
-              <Select aria-label="Filter by asset type" value={assetType} onChange={(e) => setAssetType(e.target.value)} className="h-10 w-full lg:w-44">
+              <Select aria-label="Filter by asset type" value={assetType} onChange={(e) => setAssetType(e.target.value)} className="h-9 w-full lg:w-44">
                 <option value="all">All</option>
                 {types.map((t) => <option key={t} value={t}>{t}</option>)}
               </Select>
             </Filter>
             <Filter label="Account">
-              <Select aria-label="Filter by account" value={account} onChange={(e) => setAccount(e.target.value)} className="h-10 w-full lg:w-40">
+              <Select aria-label="Filter by account" value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 w-full lg:w-40">
                 <option value="all">All accounts</option>
                 {accounts.map((a) => <option key={a} value={a}>{a}</option>)}
               </Select>
             </Filter>
             <Filter label="Performance">
-              <Select aria-label="Filter by performance" value={performance} onChange={(e) => setPerformance(e.target.value as Performance)} className="h-10 w-full lg:w-36">
+              <Select aria-label="Filter by performance" value={performance} onChange={(e) => setPerformance(e.target.value as Performance)} className="h-9 w-full lg:w-36">
                 <option value="all">All</option>
                 <option value="gainers">Gainers</option>
                 <option value="losers">Losers</option>
@@ -341,13 +391,15 @@ export function HoldingsPage() {
                   setSortKey(s.key);
                   setSortDir(s.dir);
                 }}
-                className="h-10 w-full lg:w-40"
+                className="h-9 w-full lg:w-40"
               >
                 {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </Select>
             </Filter>
           </div>
-          <div className="flex shrink-0 overflow-hidden rounded-lg border border-border" role="group" aria-label="View">
+          <div className="flex shrink-0 items-center justify-end gap-2">
+          {/* Phones always get cards (a wide table doesn't fit), so the switch only shows from tablet width. */}
+          <div className="hidden shrink-0 overflow-hidden rounded-lg border border-border sm:flex" role="group" aria-label="View">
             {(['list', 'grid'] as const).map((v) => (
               <button
                 key={v}
@@ -355,28 +407,32 @@ export function HoldingsPage() {
                 aria-pressed={view === v}
                 aria-label={v === 'list' ? 'List view' : 'Card view'}
                 onClick={() => setViewMode(v)}
-                className={cn('flex size-10 items-center justify-center transition-colors', view === v ? 'bg-brand-soft text-brand-ink' : 'text-muted hover:bg-background')}
+                className={cn('flex size-9 items-center justify-center transition-colors', view === v ? 'bg-brand-soft text-brand-ink' : 'text-muted hover:bg-background')}
               >
-                {v === 'list' ? <List className="size-[18px]" /> : <LayoutGrid className="size-[18px]" />}
+                {v === 'list' ? <List className="size-[1.125rem]" /> : <LayoutGrid className="size-[1.125rem]" />}
               </button>
             ))}
           </div>
+          <IconButton label="Add investment" icon={<Plus />} variant="outline" className="size-9 shrink-0" onClick={() => setDialog({})} />
+          </div>
         </div>
 
+        <div className="overflow-x-auto lg:min-h-0 lg:flex-1 lg:overflow-auto">
         {isLoading ? (
           <div className="p-5"><Skeleton className="h-64 w-full" /></div>
         ) : paged.total === 0 ? (
-          <p className="border-t border-border py-14 text-center text-sm text-muted">
+          <p className="py-14 text-center text-sm text-muted">
             {holdings.length ? 'No holdings match your filters.' : 'No holdings available.'}
           </p>
-        ) : view === 'list' ? (
-          <HoldingsList rows={paged.rows} share={share} sortKey={sortKey} sortDir={sortDir} onSort={sortFromHeader} />
+        ) : view === 'list' && !isPhone ? (
+          <HoldingsList rows={paged.rows} sortKey={sortKey} sortDir={sortDir} onSort={sortFromHeader} onEdit={(h) => setDialog(manualIdOf(h) !== null ? { id: manualIdOf(h)! } : { synced: h })} onDelete={setRemoving} />
         ) : (
-          <div className="border-t border-border"><HoldingsGrid rows={paged.rows} share={share} /></div>
+          <HoldingsGrid rows={paged.rows} />
         )}
+        </div>
 
         {paged.total > 0 && (
-          <div className="flex flex-col gap-3 border-t border-border px-5 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex shrink-0 flex-col gap-3 border-t border-border px-5 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
             <p className="text-muted">
               Showing {paged.from}–{paged.to} of {paged.total} holding{paged.total === 1 ? '' : 's'}
               {paged.total < holdings.length && <> (filtered from {holdings.length})</>}
@@ -403,17 +459,16 @@ export function HoldingsPage() {
           </div>
         )}
       </Card>
-      <p className="text-xs text-muted">
-        Avg. and current price are worked out from INDmoney's totals ÷ units. "Unavailable" means INDmoney did not provide the value; it is never shown as ₹0.
-      </p>
-    </>
+      {dialog && <ManualInvestmentDialog id={dialog.id} synced={dialog.synced} assetTypes={types} onClose={() => setDialog(null)} />}
+      {removing && <RemoveHoldingDialog h={removing} onClose={() => setRemoving(null)} />}
+    </div>
   );
 }
 
 function Filter({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-medium text-muted">{label}</span>
+      <span className="mb-1 block text-[0.6875rem] font-medium text-muted">{label}</span>
       {children}
     </label>
   );
