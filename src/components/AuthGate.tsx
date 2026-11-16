@@ -63,12 +63,16 @@ function CreateLogin() {
 
 function LogInScreen({ name }: { name: string | null }) {
   const logIn = useLogIn();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   return (
-    <Shell title={name ? `Welcome back, ${name}` : 'Welcome back'} hint="Enter your password to open PaisaTrack.">
-      <form onSubmit={(e) => { e.preventDefault(); if (password) logIn.mutate(password, { onError: () => setPassword('') }); }} className="space-y-3">
+    <Shell title={name ? `Welcome back, ${name}` : 'Welcome back'} hint="Enter your email and password to open PaisaTrack.">
+      <form onSubmit={(e) => { e.preventDefault(); if (password) logIn.mutate({ email, password }, { onError: () => setPassword('') }); }} className="space-y-3">
+        <label className={field}>Email
+          <Input className="w-full font-normal" type="email" value={email} autoComplete="username" autoFocus placeholder="Leave empty if your account has none" onChange={(e) => setEmail(e.target.value)} />
+        </label>
         <label className={field}>Password
-          <Input className="w-full font-normal" type="password" value={password} autoComplete="current-password" autoFocus onChange={(e) => setPassword(e.target.value)} />
+          <Input className="w-full font-normal" type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} />
         </label>
         {logIn.error && <p className="text-sm text-loss-ink" role="alert">{logIn.error.message}</p>}
         <Button type="submit" className="w-full" disabled={!password || logIn.isPending}><LogIn /> {logIn.isPending ? 'Logging in…' : 'Log in'}</Button>

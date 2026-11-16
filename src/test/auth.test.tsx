@@ -74,4 +74,21 @@ describe('login', () => {
     expect(await screen.findByRole('heading', { name: 'Welcome back, Harshith' })).toBeInTheDocument();
     expect(screen.queryByText('the app')).not.toBeInTheDocument();
   });
+
+  it('sends the email with the password when one is typed, and the password alone when it is left empty', async () => {
+    const user = userEvent.setup();
+    const calls = serve({ configured: true, authenticated: false, name: null });
+    renderGate();
+    await screen.findByRole('heading', { name: 'Welcome back' });
+    await user.type(screen.getByLabelText('Password'), 'nope');
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    await screen.findByRole('alert');
+    expect(calls.filter((c) => c.url.endsWith('/auth/login')).at(-1)?.body).toEqual({ password: 'nope' });
+
+    await user.type(screen.getByLabelText('Email'), 'me@example.test');
+    await user.type(screen.getByLabelText('Password'), 'right-test-phrase');
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith('/auth/login')).at(-1)?.body).toEqual({ email: 'me@example.test', password: 'right-test-phrase' });
+  });
 });

@@ -461,7 +461,13 @@ export class ApiError extends Error {
 /** Fired on window when the server says the session is no longer signed in. */
 export const SIGNED_OUT_EVENT = 'paisatrack:signed-out';
 /** Who is using the app: whether a login exists, whether this browser is signed in, and the name to show. */
-export interface AuthState { configured: boolean; authenticated: boolean; name: string | null }
+export interface AuthState {
+  configured: boolean;
+  authenticated: boolean;
+  name: string | null;
+  /** The signed-in account's email (null when signed out, or for an owner account made before emails). */
+  email?: string | null;
+}
 
 async function request<T>(path: string, init?: RequestInit & { allowErrorBody?: boolean }): Promise<T> {
   let res: Response;
@@ -526,7 +532,9 @@ export interface CashFlowMonth {
 export const api = {
   auth: () => request<AuthState>('/auth/me'),
   createLogin: (name: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, password }) }),
-  logIn: (password: string) => request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify({ password }) }),
+  /** The email is sent only when typed: an owner account made before emails logs in with the password alone. */
+  logIn: (password: string, email = '') =>
+    request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify(email.trim() ? { email: email.trim(), password } : { password }) }),
   logOut: () => request<AuthState>('/auth/logout', { method: 'POST' }),
   cashflow: (months = 6) => request<{ months: CashFlowMonth[] }>(`/budget/cashflow?months=${months}`),
   assistantSettings: () => request<AssistantSettings>('/settings/assistant'),
