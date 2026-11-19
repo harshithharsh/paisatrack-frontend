@@ -3,11 +3,13 @@ import { ArrowUp, Check, FileText, Loader2, MessageSquareText, Plus, SquarePen, 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAssistantSettings } from '@/hooks/useAssistant';
+import { useAuth } from '@/hooks/useAuth';
+import { chatStorageKey as storageKey } from '@/lib/chatStorage';
 import { api, ApiError, type AssistantChange, type AssistantProvider, type ChatMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { RupaLogo } from './RupaLogo';
 
-const STORAGE_KEY = 'assistant-chat';
+
 
 /** The only files the chat takes; anything else is blocked here and again on the server. */
 const ALLOWED = ['png', 'jpg', 'jpeg', 'txt', 'pdf', 'docx'];
@@ -44,18 +46,21 @@ interface Saved {
   turns: Turn[];
 }
 
-function load(): Saved {
+function load(account: string): Saved {
+  if (!account) return { history: [], turns: [] };
   try {
-    const s = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    localStorage.removeItem('assistant-chat'); // the old key, shared by every account
+    const s = JSON.parse(localStorage.getItem(storageKey(account)) ?? 'null');
     if (s && Array.isArray(s.history) && Array.isArray(s.turns)) return s;
   } catch {
     /* storage unavailable or corrupt: start fresh */
   }
   return { history: [], turns: [] };
 }
-function store(s: Saved) {
+function store(account: string, s: Saved) {
+  if (!account) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    localStorage.setItem(storageKey(account), JSON.stringify(s));
   } catch {
     /* storage unavailable: the chat lasts for this visit only */
   }
@@ -87,8 +92,16 @@ const EXAMPLES = ['What is left to spend this month?', 'Are we on track with our
 
 /** A floating button that opens a chat with the assistant, which records transactions and answers budget questions. */
 export function AssistantChat() {
+  const auth = useAuth();
+  const account = auth.data?.authenticated ? (auth.data.email ?? auth.data.name ?? '') : '';
   const [open, setOpen] = useState(false);
-  const [chat, setChat] = useState<Saved>(load);
+  const [chat, setChat] = useState<Saved>(() => load(account));
+  // Another account signed in on this page: show that account's own chat, never the previous one.
+  const [shownFor, setShownFor] = useState(account);
+  if (shownFor !== account) {
+    setShownFor(account);
+    setChat(load(account));
+  }
   const [text, setText] = useState('');
   const [pending, setPending] = useState(false);
   const [files, setFiles] = useState<Attached[]>([]);
@@ -122,7 +135,7 @@ export function AssistantChat() {
   const configured = settings.data ? (provider === 'gemini' ? settings.data.gemini.apiKey.configured : settings.data.apiKey.configured) : undefined;
   const providerName = provider === 'gemini' ? 'Gemini' : 'Anthropic';
 
-  useEffect(() => store(chat), [chat]);
+  useEffect(() => store(shownFor, chat), [shownFor, chat]);
   useEffect(() => {
     if (open) {
       bottom.current?.scrollIntoView?.({ block: 'end' });

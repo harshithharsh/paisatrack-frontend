@@ -487,7 +487,7 @@ async function request<T>(path: string, init?: RequestInit & { allowErrorBody?: 
 
 export type AssistantProvider = 'anthropic' | 'gemini';
 /** The key itself never comes back from the server: only whether one is set and its last 4 characters. */
-export interface KeyStatus { configured: boolean; source: 'settings' | 'environment' | null; last4: string | null }
+export interface KeyStatus { configured: boolean; source: 'settings' | 'environment' | 'shared' | null; last4: string | null }
 export interface AssistantSettings {
   provider: AssistantProvider;
   apiKey: KeyStatus;

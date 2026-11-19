@@ -46,7 +46,11 @@ function ApiKeyField({ provider, status }: { provider: AssistantProvider; status
       <div className="flex flex-wrap items-center gap-2">
         <span className={label}>{p.keyLabel}</span>
         {status.configured ? (
-          <Badge variant="brand">Set · ends in {status.last4}{status.source === 'environment' ? ' · from the backend .env' : ''}</Badge>
+          status.source === 'shared' ? (
+            <Badge variant="brand">Set · shared by the app owner</Badge>
+          ) : (
+            <Badge variant="brand">Set · ends in {status.last4}{status.source === 'environment' ? ' · from the backend .env' : ''}</Badge>
+          )
         ) : (
           <Badge variant="neutral">Not set</Badge>
         )}
@@ -55,7 +59,7 @@ function ApiKeyField({ provider, status }: { provider: AssistantProvider; status
         <Input
           type="password"
           aria-label={p.keyLabel}
-          placeholder={status.configured ? 'Paste a new key to replace it' : p.placeholder}
+          placeholder={status.source === 'shared' ? 'Optional: paste your own key to use it instead' : status.configured ? 'Paste a new key to replace it' : p.placeholder}
           autoComplete="off"
           spellCheck={false}
           value={key}
@@ -63,7 +67,7 @@ function ApiKeyField({ provider, status }: { provider: AssistantProvider; status
           className="min-w-0 flex-1 basis-64 font-mono"
         />
         <Button type="submit" size="sm" className="h-9" disabled={!key.trim() || save.isPending}>
-          <KeyRound /> {status.configured ? 'Replace key' : 'Save key'}
+          <KeyRound /> {status.configured && status.source !== 'shared' ? 'Replace key' : 'Save key'}
         </Button>
         {status.source === 'settings' &&
           (confirming ? (
