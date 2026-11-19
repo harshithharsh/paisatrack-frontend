@@ -548,9 +548,9 @@ export const api = {
   /** `attachments` go with the newest message: each file's name and its bytes as base64. */
   chat: (provider: AssistantProvider, messages: ChatMessage[], attachments: { name: string; data: string }[] = []) =>
     request<ChatResponse>('/assistant/chat', { method: 'POST', body: JSON.stringify({ provider, messages, ...(attachments.length ? { attachments } : {}) }) }),
-  /** Runs a change's undo: only ever a call into this app's own budget API. */
+  /** Runs a change's undo: only ever a call into this app's own budget, goals or investments API. */
   undoChange: (u: NonNullable<AssistantChange['undo']>) => {
-    if (!u.path.startsWith('/budget/')) throw new ApiError('That change can’t be undone here', 400);
+    if (!/^\/(budget|goals|investments\/manual)\//.test(u.path)) throw new ApiError('That change can’t be undone here', 400);
     return request<unknown>(u.path, { method: u.method, body: u.body === undefined ? undefined : JSON.stringify(u.body) });
   },
   health: () => request<{ status: string; database: string; mode: string }>('/health'),
