@@ -250,6 +250,7 @@ export function AssistantChat() {
                     </li>
                   ))}
                 </ul>
+                <p className="text-center text-[11px] leading-snug text-muted">Rupa shares insights from your own numbers. It is not investment, tax or legal advice, and PaisaTrack is not a SEBI-registered investment adviser.</p>
               </div>
             )}
             {chat.turns.map((t, i) =>

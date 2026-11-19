@@ -55,6 +55,7 @@ function CreateLogin() {
         </label>
         {(error ?? create.error?.message) && <p className="text-sm text-loss-ink" role="alert">{error ?? create.error?.message}</p>}
         <Button type="submit" className="w-full" disabled={create.isPending}><ShieldCheck /> {create.isPending ? 'Creating…' : 'Create login'}</Button>
+        <p className="text-center text-xs text-muted">By creating a login you confirm you’re 18 or older and agree to the <a href="/api/legal/privacy" target="_blank" rel="noreferrer" className="font-medium text-brand-ink underline">Privacy Policy</a>.</p>
         <p className="text-xs text-muted">There is no “forgot password”. Keep it somewhere safe, such as a password manager.</p>
       </form>
     </Shell>

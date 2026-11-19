@@ -28,3 +28,10 @@ export const useLogOut = () => useAuthChange<void>(async () => {
   clearSavedChats();
   return state;
 }, true);
+
+// Deleting the account also forgets this browser's saved Rupa chats.
+export const useDeleteAccount = () => useAuthChange<void>(async () => {
+  const state = await api.deleteAccount();
+  clearSavedChats();
+  return state;
+}, true);

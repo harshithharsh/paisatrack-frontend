@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RupaLogo } from '@/components/assistant/RupaLogo';
 import { ConnectionsPage } from '@/pages/ConnectionsPage';
+import { AccountSettings } from '@/pages/AccountSettings';
 import { LoadError } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -206,13 +207,15 @@ function AssistantSettings() {
 const TABS = [
   { id: 'connections', label: 'Data connections' },
   { id: 'assistant', label: 'Rupa' },
+  { id: 'account', label: 'Account & data' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
 /** Everything to set up in one place: where the data comes from (INDmoney, Upstox) and the AI assistant. */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'assistant' ? 'assistant' : 'connections';
+  const asked = params.get('tab');
+  const tab: Tab = asked === 'assistant' || asked === 'account' ? asked : 'connections';
   return (
     <div className="space-y-4">
       <div className="flex w-fit overflow-hidden rounded-lg border border-border" role="tablist" aria-label="Settings">
@@ -229,7 +232,7 @@ export function SettingsPage() {
           </button>
         ))}
       </div>
-      {tab === 'connections' ? <ConnectionsPage /> : <AssistantSettings />}
+      {tab === 'connections' ? <ConnectionsPage /> : tab === 'assistant' ? <AssistantSettings /> : <AccountSettings />}
     </div>
   );
 }

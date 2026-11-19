@@ -469,6 +469,8 @@ export interface AuthState {
   name: string | null;
   /** The signed-in account's email (null when signed out, or for an owner account made before emails). */
   email?: string | null;
+  /** true for the owner's account (the one with INDmoney); it can't be deleted from the app. */
+  isOwner?: boolean;
 }
 
 async function request<T>(path: string, init?: RequestInit & { allowErrorBody?: boolean }): Promise<T> {
@@ -533,11 +535,14 @@ export interface CashFlowMonth {
 
 export const api = {
   auth: () => request<AuthState>('/auth/me'),
-  createLogin: (name: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, password }) }),
+  // Creating the login also records that the person agreed to the privacy policy (shown on the form).
+  createLogin: (name: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, password, consent: true }) }),
   /** The email is sent only when typed: an owner account made before emails logs in with the password alone. */
   logIn: (password: string, email = '') =>
     request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify(email.trim() ? { email: email.trim(), password } : { password }) }),
   logOut: () => request<AuthState>('/auth/logout', { method: 'POST' }),
+  /** Deletes this account and everything in it (the server refuses the owner's). */
+  deleteAccount: () => request<AuthState>('/auth/delete-account', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }),
   cashflow: (months = 6) => request<{ months: CashFlowMonth[] }>(`/budget/cashflow?months=${months}`),
   assistantSettings: () => request<AssistantSettings>('/settings/assistant'),
   saveAssistantSettings: (s: AssistantSettingsInput) =>

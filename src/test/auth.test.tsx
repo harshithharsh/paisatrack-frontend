@@ -50,7 +50,7 @@ describe('login', () => {
     await user.click(screen.getByRole('button', { name: 'Create login' }));
     expect(await screen.findByText('the app')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Account: Harshith' })).toBeInTheDocument();
-    expect(calls.find((c) => c.url.endsWith('/auth/setup'))?.body).toEqual({ name: 'Harshith', password: 'right-test-phrase' });
+    expect(calls.find((c) => c.url.endsWith('/auth/setup'))?.body).toEqual({ name: 'Harshith', password: 'right-test-phrase', consent: true });
   });
 
   it('shows the login screen when signed out, rejects a wrong password, and logs out from the menu', async () => {
