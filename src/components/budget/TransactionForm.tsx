@@ -67,6 +67,7 @@ export function TransactionForm({ categories, accounts, month, initial, presetCa
     if (!cat) e.category = 'Pick a category';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.date = 'Pick a date';
     let acct: AccountRef | null = account ? parseAccountKey(account) : null;
+    if (!account) e.account = kind === 'expense' ? 'Pick the account this was paid from' : 'Pick the account this came into';
     if (account === OTHER) {
       if (!otherName.trim()) e.account = 'Name the account';
       acct = { kind: 'other', name: otherName.trim() };
@@ -185,7 +186,7 @@ export function TransactionForm({ categories, accounts, month, initial, presetCa
           </Select>
         </div>
         <div>
-          {label(kind === 'expense' ? 'Paid from' : 'Received in', true, 'txn-account')}
+          {label(kind === 'expense' ? 'Paid from' : 'Received in', false, 'txn-account')}
           <Select
             id="txn-account"
             className={field}
@@ -197,7 +198,7 @@ export function TransactionForm({ categories, accounts, month, initial, presetCa
               if (picked?.currency === 'USD' && !amount) chooseCurrency('USD');
             }}
           >
-            <option value="">Not set</option>
+            <option value="" disabled>Pick an account</option>
             {banks.length > 0 && (
               <optgroup label="Bank accounts">
                 {banks.map((a) => <option key={accountKey(a)} value={accountKey(a)}>{a.name}</option>)}
