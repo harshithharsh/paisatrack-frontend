@@ -48,6 +48,8 @@ export interface Summary {
   manual?: { count: number; currentValue: number };
   /** Debts you added; the dashboard adds these to INDmoney's liabilities. */
   manualLiabilities?: { count: number; total: number };
+  /** Bank, cash and wallet balances from the Budget page, included in net worth's assets. */
+  accounts?: { count: number; total: number };
   liabilities: { value: number; source: string } | null;
 }
 

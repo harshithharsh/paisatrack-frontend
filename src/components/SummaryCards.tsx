@@ -55,7 +55,7 @@ export function DashboardTiles({ summary, loading }: { summary?: Summary; loadin
   const hasDebts = !!(summary.liabilities || summary.manualLiabilities);
   return (
     <div className={grid}>
-      <Tile icon={<Wallet />} label="Net worth" sub={summary.netWorth?.assets != null ? `${formatINRCompact(summary.netWorth.assets)} assets − ${formatINRCompact(summary.netWorth.liabilities ?? 0)} owed` : undefined}>
+      <Tile icon={<Wallet />} label="Net worth" sub={summary.netWorth?.assets != null ? `${formatINRCompact(summary.netWorth.assets)} assets − ${formatINRCompact(summary.netWorth.liabilities ?? 0)} owed${summary.accounts ? ` · incl. ${formatINRCompact(summary.accounts.total)} bank & cash` : ''}` : undefined}>
         {summary.netWorth ? <Money value={summary.netWorth.value} whole /> : <span className="text-sm text-muted">No holdings yet</span>}
       </Tile>
       <Tile icon={<Coins />} label="Investments" tone="blue" sub={`${coverage.withCurrentValue} holdings`} to="/holdings">
