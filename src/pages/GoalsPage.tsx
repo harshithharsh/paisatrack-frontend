@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { useCloseGoal, useDeleteGoal, useGoals, useReopenGoal, useSaveGoal, useToggleGoal } from '@/hooks/usePortfolio';
 import type { GoalProgress, GoalsResponse } from '@/lib/api';
 import { formatDate, formatDateTime, formatINR, formatINRCompact } from '@/lib/format';
+import { playGoalChime, primeSound } from '@/lib/sound';
 import { cn } from '@/lib/utils';
 
 /** Short money for tiles: ₹92K, ₹1.5L. */
@@ -172,7 +173,15 @@ function GoalDetail({ goal, onBack, onEdit }: { goal: GoalProgress; onBack: () =
         {goal.status === 'achieved' && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gain-soft px-3 py-2">
             <p className="text-sm font-medium text-gain-ink">Target reached.</p>
-            <Button size="sm" onClick={() => close.mutate(goal.id)} disabled={close.isPending}><Archive /> {close.isPending ? 'Closing…' : 'Close goal'}</Button>
+            <Button
+              size="sm"
+              disabled={close.isPending}
+              onClick={() => {
+                primeSound();
+                // The chime plays only once the goal is really closed, not when closing is refused.
+                close.mutate(goal.id, { onSuccess: playGoalChime });
+              }}
+            ><Archive /> {close.isPending ? 'Closing…' : 'Close goal'}</Button>
           </div>
         )}
         {close.error && <p className="text-sm text-loss-ink">{close.error.message}</p>}
