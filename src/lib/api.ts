@@ -103,6 +103,8 @@ export interface Liability {
   /** 'manual' for debts you added; absent means INDmoney reported it. */
   source?: 'manual';
   manualId?: number;
+  /** Your own loan marked Closed: amount is 0 (counts ₹0) and this is the amount you had typed. */
+  typedAmount?: number;
   /** Loans only: your own label, 'active' until you change it; statusKey is what to send to change it. */
   status?: LoanStatus;
   statusKey?: string;

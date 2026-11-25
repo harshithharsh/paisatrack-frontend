@@ -153,7 +153,10 @@ function ItemsTable({ items, kind, onEdit, onDelete }: {
               </td>
               <td className={cn(td, !l.detail && 'italic text-muted')}>{l.detail ?? 'Not specified'}</td>
               <td className={td}>{loan ? <LoanStatusPill l={l} /> : <DueBadge date={l.dueDate} amount={l.amount} />}</td>
-              <td className={cn(td, 'whitespace-nowrap text-right font-semibold')}><Money value={l.amount} /></td>
+              <td className={cn(td, 'whitespace-nowrap text-right font-semibold')}>
+                <Money value={l.amount} />
+                {l.typedAmount !== undefined && <span className="block text-xs font-normal text-muted">Paid off · was <Money value={l.typedAmount} /></span>}
+              </td>
               <td className={td}>
                 <span className="flex items-center justify-center gap-0.5">
                   {canEdit ? (
