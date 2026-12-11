@@ -22,6 +22,8 @@ function useAuthChange<V>(fn: (v: V) => Promise<AuthState>, clear = false) {
 }
 export const useCreateLogin = () => useAuthChange((v: { name: string; password: string }) => api.createLogin(v.name, v.password));
 export const useLogIn = () => useAuthChange((v: { email: string; password: string }) => api.logIn(v.password, v.email));
+export const useSignUp = () => useAuthChange(api.signUp);
+export const useGoogleSignIn = () => useAuthChange(api.googleSignIn);
 // Signing out also forgets the saved Rupa chats in this browser, so the next account starts clean.
 export const useLogOut = () => useAuthChange<void>(async () => {
   const state = await api.logOut();

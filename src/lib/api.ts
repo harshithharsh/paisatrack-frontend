@@ -438,14 +438,6 @@ export interface BudgetLineHistory {
   /** Only months that have transactions, oldest first. */
   months: { month: string; amount: number; count: number }[];
 }
-export interface BudgetImportResult {
-  ok: true;
-  categories: number;
-  items: number;
-  kept: number;
-  removed: number;
-}
-
 /** The dashboard's AI brief, as last written. */
 export interface Brief {
   headline: string;
@@ -473,6 +465,12 @@ export interface AuthState {
   email?: string | null;
   /** true for the owner's account (the one with INDmoney); it can't be deleted from the app. */
   isOwner?: boolean;
+  /** New people can create an account (open, or with an invite code). */
+  signupOpen?: boolean;
+  /** Creating an account needs the invite code. */
+  inviteRequired?: boolean;
+  /** The server accepts Sign in with Google. */
+  googleEnabled?: boolean;
 }
 
 async function request<T>(path: string, init?: RequestInit & { allowErrorBody?: boolean }): Promise<T> {
@@ -543,6 +541,11 @@ export const api = {
   logIn: (password: string, email = '') =>
     request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify(email.trim() ? { email: email.trim(), password } : { password }) }),
   logOut: () => request<AuthState>('/auth/logout', { method: 'POST' }),
+  signUp: (v: { name: string; email: string; password: string; inviteCode?: string }) =>
+    request<AuthState>('/auth/signup', { method: 'POST', body: JSON.stringify({ ...v, consent: true }) }),
+  /** Google's ID token from Sign in with Google; the server checks it with Google before signing in. */
+  googleSignIn: (v: { idToken: string; inviteCode?: string; consent?: boolean }) =>
+    request<AuthState>('/auth/google', { method: 'POST', body: JSON.stringify(v) }),
   /** Deletes this account and everything in it (the server refuses the owner's). */
   deleteAccount: () => request<AuthState>('/auth/delete-account', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }),
   cashflow: (months = 6) => request<{ months: CashFlowMonth[] }>(`/budget/cashflow?months=${months}`),
@@ -608,8 +611,6 @@ export const api = {
   updateBudgetLine: (id: number, line: BudgetLineInput) =>
     request<BudgetLine>(`/budget/items/${id}`, { method: 'PUT', body: JSON.stringify(line) }),
   deleteBudgetLine: (id: number) => request<null>(`/budget/items/${id}`, { method: 'DELETE' }),
-  importBudget: (fileBase64: string) =>
-    request<BudgetImportResult>('/budget/import', { method: 'POST', body: JSON.stringify({ file: fileBase64 }) }),
   rewards: () => request<{ programs: RewardProgram[] }>('/rewards'),
   createReward: (p: RewardProgramInput) => request<RewardProgram>('/rewards', { method: 'POST', body: JSON.stringify(p) }),
   updateReward: (id: number, p: RewardProgramInput) => request<RewardProgram>(`/rewards/${id}`, { method: 'PUT', body: JSON.stringify(p) }),
