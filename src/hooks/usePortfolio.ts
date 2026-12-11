@@ -143,7 +143,6 @@ export const useDeleteBudgetCategory = () => useBudgetMutation(api.deleteBudgetC
 
 export const useDeleteBudgetLine = () => useBudgetMutation(api.deleteBudgetLine);
 
-export const useImportBudget = () => useBudgetMutation(api.importBudget);
 
 export const useRewards = () => useQuery({ queryKey: ['rewards'], queryFn: api.rewards });
 

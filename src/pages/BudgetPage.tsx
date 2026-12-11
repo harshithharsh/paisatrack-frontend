@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Undo2, FileSpreadsheet, LayoutGrid, List, Pencil, Plus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Undo2, LayoutGrid, List, Pencil, Plus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AddCategory, CategoryOpen, CategoryRow, CategoryTile, tileOpenId } from '@/components/budget/CategoryBudget';
 import { CategoryPie } from '@/components/budget/CategoryPie';
@@ -12,8 +12,8 @@ import { Dialog } from '@/components/ui/dialog';
 import { IconButton } from '@/components/ui/icon-button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useBudget, useImportBudget } from '@/hooks/usePortfolio';
-import type { BudgetImportResult, BudgetKind, BudgetResponse, BudgetTransaction } from '@/lib/api';
+import { useBudget } from '@/hooks/usePortfolio';
+import type { BudgetKind, BudgetResponse, BudgetTransaction } from '@/lib/api';
 import { monthLabel, monthProgress, shiftMonth, standing, thisMonth } from '@/lib/budget';
 import { cn } from '@/lib/utils';
 
@@ -48,59 +48,6 @@ function Summary({ b, className }: { b: BudgetResponse; className?: string }) {
         <Money value={remaining} whole />
       </Stat>
     </div>
-  );
-}
-
-const toBase64 = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
-    r.onerror = () => reject(new Error('Could not read the file'));
-    r.readAsDataURL(file);
-  });
-
-function ImportButton({ hasPlan, onImported }: { hasPlan: boolean; onImported: (r: BudgetImportResult) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const imp = useImportBudget();
-  const [pending, setPending] = useState<File | null>(null);
-  const run = async (file: File) => {
-    setPending(null);
-    imp.mutate(await toBase64(file), { onSuccess: (r) => onImported(r as BudgetImportResult) });
-  };
-  return (
-    <>
-      <input
-        ref={ref}
-        type="file"
-        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (f) (hasPlan ? setPending(f) : run(f));
-        }}
-      />
-      <IconButton
-        variant="outline"
-        label={imp.isPending ? 'Importing…' : 'Import from Excel'}
-        icon={<FileSpreadsheet />}
-        onClick={() => ref.current?.click()}
-        disabled={imp.isPending}
-      />
-      {pending && (
-        <Alert variant="warning" title={`Replace the plan with ${pending.name}?`} className="basis-full">
-          <p>
-            Lines with the same name keep their transactions. Transactions on lines missing from the file stay in their category.
-            Categories you added in the app are kept.
-          </p>
-          <div className="mt-2 flex gap-2">
-            <Button size="sm" onClick={() => run(pending)}>Replace plan</Button>
-            <Button size="sm" variant="ghost" onClick={() => setPending(null)}>Cancel</Button>
-          </div>
-        </Alert>
-      )}
-      {imp.error && <Alert variant="error" title="Import failed" className="basis-full">{imp.error.message}</Alert>}
-    </>
   );
 }
 
@@ -147,8 +94,13 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
   const [view, setView] = useState<'budget' | 'transactions'>('budget');
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<FormState>(null);
-  const [imported, setImported] = useState<BudgetImportResult | null>(null);
   const { data, isLoading, error } = useBudget(month);
+  // A budget has started once it has a category, even before its first line.
+  const started = !!data && (data.hasPlan || data.categories.length > 0);
+  // Categories but no lines yet: open the plan for editing so lines can be added straight away.
+  useEffect(() => {
+    if (data && !data.hasPlan && data.categories.length > 0) setEditing(true);
+  }, [data]);
 
   const openForm = (f: NonNullable<FormState>) => {
     setForm(f);
@@ -210,9 +162,9 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
             </Button>
           )}
         </div>
-        {data?.hasPlan && <Summary b={data} className="order-3 w-full lg:order-2 lg:w-auto lg:flex-1 lg:justify-center" />}
+        {data && started && <Summary b={data} className="order-3 w-full lg:order-2 lg:w-auto lg:flex-1 lg:justify-center" />}
         <div className="order-2 ml-auto flex flex-wrap items-center gap-2 lg:order-3">
-          {data?.hasPlan && (
+          {started && (
             <>
               <IconButton label="Add transaction" icon={<Plus />} onClick={() => openForm({ mode: 'add' })} />
               <IconButton
@@ -224,33 +176,29 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
               />
             </>
           )}
-          <ImportButton hasPlan={!!data?.hasPlan} onImported={setImported} />
         </div>
       </div>
 
-      {imported && (
-        <Alert variant="info" title="Budget imported">
-          {imported.items} lines in {imported.categories} categories.
-          {imported.kept > 0 && ` ${imported.kept} line${imported.kept === 1 ? ' was' : 's were'} already there.`}
-          {imported.removed > 0 && ` Removed ${imported.removed} line${imported.removed === 1 ? '' : 's'} no longer in the file.`}
-        </Alert>
-      )}
       {error && <LoadError error={error} />}
       {isLoading && <Skeleton className="h-64 w-full" />}
 
-      {data && !data.hasPlan && (
+      {data && !started && (
         <Card className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-          <span className="flex size-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink"><FileSpreadsheet className="size-5" /></span>
+          <span className="flex size-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink"><LayoutGrid className="size-5" /></span>
           <div>
             <p className="font-semibold">No budget yet</p>
             <p className="mt-1 max-w-md text-sm text-muted">
-              Import your budget spreadsheet. Each numbered section becomes a category, and each row a line you can record transactions against.
+              Start with your income and expense categories, then add lines to each one and record transactions against them.
             </p>
+          </div>
+          <div className="flex flex-wrap justify-center">
+            <AddCategory defaultKind="income" />
+            <AddCategory defaultKind="expense" />
           </div>
         </Card>
       )}
 
-      {data?.hasPlan && (
+      {data && started && (
         <>
 
           {form && (
