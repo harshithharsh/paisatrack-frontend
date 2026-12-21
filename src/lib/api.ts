@@ -108,6 +108,20 @@ export interface Liability {
   /** Loans only: your own label, 'active' until you change it; statusKey is what to send to change it. */
   status?: LoanStatus;
   statusKey?: string;
+  /** Loans only, what you set yourself: how much was borrowed, the type you typed, and interest (% a year). */
+  loanAmount?: number | null;
+  loanType?: string | null;
+  interestRate?: number | null;
+  /** A synced loan whose outstanding you changed: INDmoney's own figure. */
+  reportedAmount?: number | null;
+}
+/** What you can set on a loan. null clears a field; a field left out is kept. Outstanding is for synced loans. */
+export interface LoanEditInput {
+  key: string;
+  loanAmount?: number | null;
+  loanType?: string | null;
+  interestRate?: number | null;
+  outstanding?: number | null;
 }
 export type LoanStatus = 'active' | 'closing_soon' | 'closed' | 'overdue';
 export type ManualLiabilityKind = 'loan' | 'credit_card' | 'other';
@@ -133,6 +147,8 @@ export interface LiabilitiesResponse extends Envelope {
   reportedTotal?: number | null;
   reportedItemsTotal?: number | null;
   manualTotal?: number;
+  /** What was borrowed across loans with a loan amount; null when none has one. */
+  loanAmountTotal?: number | null;
   items: Liability[];
 }
 
@@ -541,6 +557,7 @@ export const api = {
   logIn: (password: string, email = '') =>
     request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify(email.trim() ? { email: email.trim(), password } : { password }) }),
   logOut: () => request<AuthState>('/auth/logout', { method: 'POST' }),
+  setName: (name: string) => request<AuthState>('/auth/name', { method: 'PUT', body: JSON.stringify({ name }) }),
   signUp: (v: { name: string; email: string; password: string; inviteCode?: string }) =>
     request<AuthState>('/auth/signup', { method: 'POST', body: JSON.stringify({ ...v, consent: true }) }),
   /** Google's ID token from Sign in with Google; the server checks it with Google before signing in. */
@@ -571,6 +588,7 @@ export const api = {
   setLoanStatus: (key: string, status: LoanStatus) =>
     request<{ key: string; status: LoanStatus }>('/liabilities/status', { method: 'PUT', body: JSON.stringify({ key, status }) }),
   liabilities: () => request<LiabilitiesResponse>('/portfolio/liabilities'),
+  saveLoanEdits: (e: LoanEditInput) => request<LoanEditInput>('/liabilities/edits', { method: 'PUT', body: JSON.stringify(e) }),
   manualInvestments: () => request<{ investments: ManualInvestment[] }>('/investments/manual'),
   createManualInvestment: (m: ManualInvestmentInput) =>
     request<ManualInvestment>('/investments/manual', { method: 'POST', body: JSON.stringify(m) }),
@@ -621,6 +639,8 @@ export const api = {
   createGoal: (g: GoalInput) => request<GoalProgress>('/goals', { method: 'POST', body: JSON.stringify(g) }),
   updateGoal: (id: number, g: GoalInput) => request<GoalProgress>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(g) }),
   deleteGoal: (id: number) => request<null>(`/goals/${id}`, { method: 'DELETE' }),
+  /** Saves the order goals are listed in. */
+  reorderGoals: (ids: number[]) => request<GoalsResponse>('/goals/order', { method: 'PUT', body: JSON.stringify({ ids }) }),
   closeGoal: (id: number) => request<GoalProgress>(`/goals/${id}/close`, { method: 'POST' }),
   setGoalEnabled: (id: number, enabled: boolean) =>
     request<GoalProgress>(`/goals/${id}/enabled`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),

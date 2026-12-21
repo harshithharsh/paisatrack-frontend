@@ -97,15 +97,15 @@ export function LineTrend({ itemId, name, kind, month }: { itemId: number; name:
       <div className="h-40" role="img" aria-label={`${name} by ${mode}: ${points.map((p) => `${p.title} ${formatINR(p.amount, { whole: true })}`).join(', ')}`}>
         <ResponsiveContainer>
           <LineChart data={points} margin={{ top: 14, right: 12, left: 4, bottom: 0 }}>
-            <CartesianGrid stroke="#eef0f3" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} interval={mode === 'month' ? 1 : 0} />
-            <YAxis tickFormatter={formatINRCompact} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} width={52} />
+            <CartesianGrid stroke="var(--color-chart-grid)" vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-muted)' }} tickLine={false} axisLine={false} interval={mode === 'month' ? 1 : 0} />
+            <YAxis tickFormatter={formatINRCompact} tick={{ fontSize: 11, fill: 'var(--color-muted)' }} tickLine={false} axisLine={false} width={52} />
             {planned > 0 && (
               <ReferenceLine
                 y={planned}
                 stroke="#94a3b8"
                 strokeDasharray="4 4"
-                label={{ value: `Plan ${formatINRCompact(planned)}`, position: 'insideTopRight', fill: '#64748b', fontSize: 11 }}
+                label={{ value: `Plan ${formatINRCompact(planned)}`, position: 'insideTopRight', fill: 'var(--color-muted)', fontSize: 11 }}
               />
             )}
             <Tooltip content={<TrendTooltip planned={planned} kind={kind} />} cursor={{ stroke: '#94a3b8', strokeWidth: 1 }} />
@@ -114,8 +114,8 @@ export function LineTrend({ itemId, name, kind, month }: { itemId: number; name:
               dataKey="amount"
               stroke="#10b981"
               strokeWidth={2}
-              dot={{ r: 3, fill: '#10b981', stroke: '#ffffff', strokeWidth: 2 }}
-              activeDot={{ r: 5, stroke: '#ffffff', strokeWidth: 2 }}
+              dot={{ r: 3, fill: '#10b981', stroke: 'var(--color-surface)', strokeWidth: 2 }}
+              activeDot={{ r: 5, stroke: 'var(--color-surface)', strokeWidth: 2 }}
               isAnimationActive={false}
             />
           </LineChart>

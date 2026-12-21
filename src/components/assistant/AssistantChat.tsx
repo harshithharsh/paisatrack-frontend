@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, Check, FileText, Loader2, MessageSquareText, Plus, SquarePen, Undo2, X } from 'lucide-react';
+import { ArrowUp, Check, FileText, Loader2, Maximize2, MessageSquareText, Minimize2, Plus, SquarePen, Undo2, X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { useAssistantSettings } from '@/hooks/useAssistant';
 import { useAuth } from '@/hooks/useAuth';
 import { chatStorageKey as storageKey } from '@/lib/chatStorage';
@@ -13,7 +12,12 @@ import { RupaLogo } from './RupaLogo';
 
 /** The only files the chat takes; anything else is blocked here and again on the server. */
 const ALLOWED = ['png', 'jpg', 'jpeg', 'txt', 'pdf', 'docx'];
-const ACCEPT = '.png,.jpg,.jpeg,.txt,.pdf,.docx';
+/** Extensions plus MIME types, so every browser's file picker lets PDF and Word files be chosen. */
+const ACCEPT = [
+  '.png', '.jpg', '.jpeg', '.txt', '.pdf', '.docx',
+  'image/png', 'image/jpeg', 'text/plain', 'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+].join(',');
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
@@ -91,10 +95,14 @@ function Rich({ text }: { text: string }) {
 const EXAMPLES = ['What is left to spend this month?', 'Are we on track with our goals?', 'Is there any risk I should know about?'];
 
 /** A floating button that opens a chat with the assistant, which records transactions and answers budget questions. */
+const EXPANDED_KEY = 'pt.rupa.expanded';
+
 export function AssistantChat() {
   const auth = useAuth();
   const account = auth.data?.authenticated ? (auth.data.email ?? auth.data.name ?? '') : '';
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(() => localStorage.getItem(EXPANDED_KEY) === '1');
+  useEffect(() => localStorage.setItem(EXPANDED_KEY, expanded ? '1' : '0'), [expanded]);
   const [chat, setChat] = useState<Saved>(() => load(account));
   // Another account signed in on this page: show that account's own chat, never the previous one.
   const [shownFor, setShownFor] = useState(account);
@@ -133,7 +141,6 @@ export function AssistantChat() {
   const input = useRef<HTMLTextAreaElement>(null);
   const provider = settings.data?.provider ?? 'anthropic';
   const configured = settings.data ? (provider === 'gemini' ? settings.data.gemini.apiKey.configured : settings.data.apiKey.configured) : undefined;
-  const providerName = provider === 'gemini' ? 'Gemini' : 'Anthropic';
 
   useEffect(() => store(shownFor, chat), [shownFor, chat]);
   useEffect(() => {
@@ -204,7 +211,12 @@ export function AssistantChat() {
         <section
           role="dialog"
           aria-label="Rupa"
-          className="fixed bottom-[8.5rem] right-4 z-[55] flex h-[min(38rem,calc(100dvh-13rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl sm:bottom-20 sm:right-6 sm:h-[min(38rem,calc(100dvh-7rem))]"
+          className={cn(
+            'fixed bottom-[8.5rem] right-4 z-[55] flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl sm:bottom-20 sm:right-6',
+            expanded
+              ? 'h-[min(48rem,calc(100dvh-13rem))] w-[min(44rem,calc(100vw-2rem))] sm:h-[min(48rem,calc(100dvh-7rem))]'
+              : 'h-[min(38rem,calc(100dvh-13rem))] w-[min(26rem,calc(100vw-2rem))] sm:h-[min(38rem,calc(100dvh-7rem))]',
+          )}
         >
           <header className="flex items-center gap-2 px-4 py-3">
             <RupaLogo className="size-7" />
@@ -216,6 +228,11 @@ export function AssistantChat() {
                   <SquarePen className="size-4" />
                 </button>
               )}
+              <button type="button" onClick={() => setExpanded((e) => !e)} title={expanded ? 'Shrink' : 'Expand'}
+                aria-label={expanded ? 'Shrink Rupa' : 'Expand Rupa'} aria-pressed={expanded}
+                className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-background hover:text-ink">
+                {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+              </button>
               <button type="button" onClick={() => setOpen(false)} title="Close" aria-label="Close Rupa"
                 className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-background hover:text-ink">
                 <X className="size-4" />
@@ -226,9 +243,7 @@ export function AssistantChat() {
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm" aria-live="polite">
             {settings.data && !configured && (
               <div className="rounded-lg border border-border bg-background/60 p-3 text-sm">
-                Add your {providerName} API key in{' '}
-                <Link to="/settings" onClick={() => setOpen(false)} className="font-medium text-brand-ink underline">Settings</Link>{' '}
-                to start using the assistant.
+                Rupa isn’t set up yet. An AI key needs to be added on the PaisaTrack server before you can chat.
               </div>
             )}
             {chat.turns.length === 0 && configured && (
@@ -331,7 +346,7 @@ export function AssistantChat() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}
-              placeholder={configured ? 'Ask, or tell me what you spent or received' : 'Add an API key in Settings first'}
+              placeholder={configured ? 'Ask, or tell me what you spent or received' : 'Rupa isn’t set up yet'}
               disabled={!configured}
               aria-label="Message Rupa"
               className="block max-h-28 w-full resize-none bg-transparent px-4 pb-1 pt-3 text-sm text-ink placeholder:text-muted focus:outline-none disabled:opacity-60"

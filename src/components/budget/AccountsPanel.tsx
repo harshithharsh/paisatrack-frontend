@@ -5,7 +5,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Input, Select } from '@/components/ui/input';
 import { useDeleteBudgetAccount, useSaveBudgetAccount } from '@/hooks/usePortfolio';
 import { RewardsSection } from './RewardsSection';
-import type { AccountKind, BudgetAccount, Currency } from '@/lib/api';
+import type { AccountKind, AccountRef, BudgetAccount, Currency } from '@/lib/api';
 import { ACCOUNT_KIND_LABEL, fmtAmount } from '@/lib/budget';
 import { formatDate, formatINR } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -140,13 +140,18 @@ function ManageRow({ a }: { a: BudgetAccount }) {
   );
 }
 
-function AccountRow({ a, managing }: { a: BudgetAccount; managing: boolean }) {
+function AccountRow({ a, managing, onPick }: { a: BudgetAccount; managing: boolean; onPick?: (a: AccountRef) => void }) {
   const save = useSaveBudgetAccount();
   if (a.id !== null && managing) return <li className="py-1.5"><ManageRow a={a} /></li>;
   return (
     <li className="group flex items-center justify-between gap-3 py-1.5">
       <div className="min-w-0 leading-tight" title={accountDetails(a) || undefined}>
-        <p className="truncate text-sm">{a.name}</p>
+        {onPick ? (
+          <button type="button" onClick={() => onPick({ kind: a.kind, name: a.name })} aria-label={`Show ${a.name} transactions`}
+            className="block max-w-full truncate text-left text-sm hover:text-brand-ink hover:underline">{a.name}</button>
+        ) : (
+          <p className="truncate text-sm">{a.name}</p>
+        )}
         {a.currency === 'USD' && a.balanceInr !== null && <span className="text-xs text-muted tabular">≈ {formatINR(a.balanceInr, { whole: true })}</span>}
         <Reference a={a} />
       </div>
@@ -222,7 +227,7 @@ function Group({ title, icon, total, children }: { title: string; icon: ReactNod
  * Your accounts and the real money in them, as you enter it. INDmoney's figure for each account shows
  * underneath for reference only; it never changes your balance.
  */
-export function AccountsPanel({ accounts }: { accounts: BudgetAccount[] }) {
+export function AccountsPanel({ accounts, onPick }: { accounts: BudgetAccount[]; /** Click an account's name to list its transactions. */ onPick?: (a: AccountRef) => void }) {
   const [managing, setManaging] = useState(false);
   const [adding, setAdding] = useState(false);
   const t = realMoney(accounts);
@@ -246,10 +251,10 @@ export function AccountsPanel({ accounts }: { accounts: BudgetAccount[] }) {
         </div>
       </div>
       {adding && <AddAccount onDone={() => setAdding(false)} />}
-      {banks.length > 0 && <Group title="Bank accounts" icon={<Landmark />}>{banks.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} managing={managing} />)}</Group>}
-      {cards.length > 0 && <Group title="Credit cards" icon={<CreditCard />}>{cards.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} managing={managing} />)}</Group>}
-      {wallets.length > 0 && <Group title="Wallets" icon={<WalletCards />} total={t.wallets > 0 ? <>≈ {formatINR(t.wallets, { whole: true })}</> : undefined}>{wallets.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} managing={managing} />)}</Group>}
-      {rest.length > 0 && <Group title="Cash and other" icon={<Wallet />}>{rest.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} managing={managing} />)}</Group>}
+      {banks.length > 0 && <Group title="Bank accounts" icon={<Landmark />}>{banks.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} managing={managing} onPick={onPick} />)}</Group>}
+      {cards.length > 0 && <Group title="Credit cards" icon={<CreditCard />}>{cards.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} managing={managing} onPick={onPick} />)}</Group>}
+      {wallets.length > 0 && <Group title="Wallets" icon={<WalletCards />} total={t.wallets > 0 ? <>≈ {formatINR(t.wallets, { whole: true })}</> : undefined}>{wallets.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} managing={managing} onPick={onPick} />)}</Group>}
+      {rest.length > 0 && <Group title="Cash and other" icon={<Wallet />}>{rest.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} managing={managing} onPick={onPick} />)}</Group>}
       <RewardsSection managing={managing} />
     </div>
   );

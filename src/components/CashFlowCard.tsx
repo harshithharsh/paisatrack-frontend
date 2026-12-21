@@ -68,9 +68,9 @@ export function CashFlowCard({ className }: { className?: string }) {
               <div className="absolute inset-0">
               <ResponsiveContainer>
                 <BarChart data={months} margin={{ top: 4, right: 4, left: 4, bottom: 0 }} barGap={2} barCategoryGap="28%">
-                  <CartesianGrid stroke="#eef0f3" vertical={false} />
-                  <XAxis dataKey="month" tickFormatter={label} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                  <YAxis tickFormatter={formatINRCompact} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} width={56} />
+                  <CartesianGrid stroke="var(--color-chart-grid)" vertical={false} />
+                  <XAxis dataKey="month" tickFormatter={label} tick={{ fontSize: 11, fill: 'var(--color-muted)' }} tickLine={false} axisLine={false} />
+                  <YAxis tickFormatter={formatINRCompact} tick={{ fontSize: 11, fill: 'var(--color-muted)' }} tickLine={false} axisLine={false} width={56} />
                   <Tooltip content={<FlowTooltip />} cursor={{ fill: 'rgba(100,116,139,0.08)' }} />
                   <Bar dataKey="income" name="Money in" fill={IN} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
                   <Bar dataKey="expense" name="Money out" fill={OUT} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />

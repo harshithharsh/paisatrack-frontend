@@ -122,7 +122,7 @@ export function AllocationDonut({ data, expandOther = false, financialOnly: cont
                 endAngle={-270}
                 paddingAngle={slices.length > 1 ? 1.5 : 0}
                 cornerRadius={3}
-                stroke="#ffffff"
+                stroke="var(--color-surface)"
                 strokeWidth={2}
                 isAnimationActive={false}
                 onMouseEnter={(_, i) => setHovered(slices[i]?.key ?? null)}

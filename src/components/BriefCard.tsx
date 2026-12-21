@@ -1,11 +1,9 @@
 import { CircleAlert, CircleCheck, RefreshCw, TrendingUp } from 'lucide-react';
 import { RupaLogo } from '@/components/assistant/RupaLogo';
-import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBrief, useWriteBrief } from '@/hooks/useAssistant';
-import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 const PROVIDER = { anthropic: 'Claude', gemini: 'Gemini' } as const;
@@ -40,7 +38,6 @@ export function BriefCard() {
   const write = useWriteBrief();
   const brief = data?.brief;
   const error = write.error;
-  const needsSetup = error instanceof ApiError && error.status === 409 && /Settings/.test(error.message);
 
   return (
     <Card className="px-4 py-3">
@@ -59,7 +56,7 @@ export function BriefCard() {
 
       {error && (
         <p className="mt-2 text-xs text-loss-ink" role="alert">
-          {error.message} {needsSetup && <Link to="/settings?tab=assistant" className="font-medium underline">Open Settings</Link>}
+          {error.message}
         </p>
       )}
       {isLoading && <Skeleton className="mt-3 h-16 w-full" />}

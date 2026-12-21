@@ -166,18 +166,18 @@ export function ProjectionPanel({ allocation }: { allocation: AllocationSlice[] 
                     <stop offset="1" stopColor="#10b981" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#eef0f3" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} interval={0} />
-                <YAxis tickFormatter={formatINRCompact} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} width={64} />
+                <CartesianGrid stroke="var(--color-chart-grid)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-muted)' }} tickLine={false} axisLine={false} interval={0} />
+                <YAxis tickFormatter={formatINRCompact} tick={{ fontSize: 11, fill: 'var(--color-muted)' }} tickLine={false} axisLine={false} width={64} />
                 <Tooltip
                   formatter={(v: number, name) => [formatINR(v, { whole: true }), name === 'value' ? 'Projected value' : 'Put in']}
                   labelFormatter={(l) => (l === 'Now' ? 'Today' : `After ${String(l).replace('y', '')} years`)}
-                  contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12 }}
+                  contentStyle={{ borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-ink)', fontSize: 12 }}
                 />
                 <Area type="monotone" dataKey="value" stroke="#10b981" strokeWidth={2} fill="url(#projFill)" isAnimationActive={false} />
                 <Line type="monotone" dataKey="contributed" stroke="#94a3b8" strokeWidth={2} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
                 {HORIZONS.map((y) => (
-                  <ReferenceDot key={y} x={`${y}y`} y={points[y].value} r={4} fill="#10b981" stroke="#fff" strokeWidth={2} />
+                  <ReferenceDot key={y} x={`${y}y`} y={points[y].value} r={4} fill="#10b981" stroke="var(--color-surface)" strokeWidth={2} />
                 ))}
               </ComposedChart>
             </ResponsiveContainer>

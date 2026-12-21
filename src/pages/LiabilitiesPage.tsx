@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CreditCard, Landmark, Pencil, Plus, Scale, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { ManualLiabilitiesCard, ManualLiabilityDialog } from '@/components/ManualLiabilities';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { parseAmount } from '@/components/GoalForm';
+import { LoanDetailFields, loanDetailsOf, loanDetailsToEdit, ManualLiabilitiesCard, ManualLiabilityDialog, validateLoanDetails, type LoanDetails } from '@/components/ManualLiabilities';
 import { Money } from '@/components/Money';
 import { LoadError, NoData, Unavailable } from '@/components/states';
 import { Alert } from '@/components/ui/alert';
@@ -10,10 +11,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { IconButton } from '@/components/ui/icon-button';
-import { Select } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import { useDeleteManualLiability, useLiabilities } from '@/hooks/usePortfolio';
-import { api, type Liability, type LoanStatus, type ManualLiabilityKind } from '@/lib/api';
+import { api, type Liability, type LoanEditInput, type LoanStatus, type ManualLiabilityKind } from '@/lib/api';
 import { formatDate, formatINR } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -84,19 +86,62 @@ function LoanStatusField({ l }: { l: Liability }) {
   );
 }
 
-/** A synced loan's dialog: its figures come from INDmoney, so only your status can change. */
-function LoanStatusDialog({ l, onClose }: { l: Liability; onClose: () => void }) {
+/**
+ * A synced loan's dialog. INDmoney supplies it, but you can set its loan type, loan amount and interest, and
+ * change the outstanding (say after a payment INDmoney hasn't picked up yet). Your outstanding is then used in
+ * every total, net worth and goal; clearing it goes back to INDmoney's figure.
+ */
+function LoanEditDialog({ l, onClose }: { l: Liability; onClose: () => void }) {
+  const qc = useQueryClient();
+  const indmoney = l.reportedAmount ?? l.amount;
+  const [details, setDetails] = useState<LoanDetails>(() => ({ ...loanDetailsOf(l), loanType: l.loanType ?? l.detail ?? '' }));
+  const [outstanding, setOutstanding] = useState(() => (l.amount === null ? '' : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(l.amount)));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const save = useMutation({
+    mutationFn: (e: LoanEditInput) => api.saveLoanEdits(e),
+    onSuccess: async () => { await qc.invalidateQueries(); onClose(); },
+  });
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault();
+    const zero = /^\s*₹?\s*0+(\.0+)?\s*$/.test(outstanding);
+    const owed = zero ? 0 : parseAmount(outstanding);
+    const e = { ...validateLoanDetails(details), ...(outstanding.trim() && owed === null ? { outstanding: 'Enter the outstanding amount in ₹' } : {}) };
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    const edit = loanDetailsToEdit(details);
+    save.mutate({
+      key: l.statusKey!,
+      ...edit,
+      // The type INDmoney already gives isn't saved as your own, so it keeps following INDmoney.
+      loanType: edit.loanType === (l.loanType ? null : l.detail) ? null : edit.loanType,
+      // Empty, or the same as INDmoney's, means "use INDmoney's figure".
+      outstanding: !outstanding.trim() || owed === indmoney ? null : owed,
+    });
+  };
   return (
     <Dialog title={l.name} onClose={onClose}>
-      <div className="space-y-4">
-        <p className="text-sm text-muted">
-          {l.detail ? `${l.detail} · ` : ''}Outstanding <span className="font-medium text-ink"><Money value={l.amount} /></span>
-        </p>
+      <form onSubmit={submit} noValidate className="space-y-4">
         <LoanStatusField l={l} />
-        <div className="flex justify-end">
-          <Button size="sm" onClick={onClose}>Done</Button>
+        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="block text-xs font-medium text-muted">Outstanding (₹)</span>
+            <Input className="mt-1 h-9 w-full" inputMode="decimal" value={outstanding} onChange={(e) => setOutstanding(e.target.value)} aria-label="Outstanding (₹)" />
+            {errors.outstanding && <p className="mt-1 text-xs text-loss-ink">{errors.outstanding}</p>}
+            <span className="mt-1 block text-xs text-muted">
+              INDmoney says <Money value={indmoney} />
+              {l.reportedAmount != null && (
+                <> · <button type="button" className="font-medium text-brand-ink underline" onClick={() => setOutstanding(new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(indmoney ?? 0))}>Use INDmoney’s</button></>
+              )}
+            </span>
+          </label>
+          <LoanDetailFields value={details} onChange={setDetails} errors={errors} />
         </div>
-      </div>
+        {save.error && <p className="text-sm text-loss-ink" role="alert">{save.error.message}</p>}
+        <div className="flex justify-end gap-2 border-t border-border pt-3">
+          <Button size="sm" type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button size="sm" type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save changes'}</Button>
+        </div>
+      </form>
     </Dialog>
   );
 }
@@ -131,12 +176,14 @@ function ItemsTable({ items, kind, onEdit, onDelete }: {
 }) {
   const loan = kind === 'loan';
   return (
-    <table className="w-full min-w-[40rem] text-sm">
+    <table className={cn('w-full text-sm', loan ? 'min-w-[54rem]' : 'min-w-[40rem]')}>
       <thead className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--color-border)]">
         <tr>
           <th scope="col" className={cn(th, 'text-left')}>{loan ? 'Lender' : 'Card'}</th>
           <th scope="col" className={cn(th, 'text-left')}>{loan ? 'Loan type' : 'Variant'}</th>
           <th scope="col" className={cn(th, 'text-left')}>{loan ? 'Status' : 'Due date'}</th>
+          {loan && <th scope="col" className={cn(th, 'text-right')}>Interest %</th>}
+          {loan && <th scope="col" className={cn(th, 'text-right')}>Loan amount</th>}
           <th scope="col" className={cn(th, 'text-right')}>{loan ? 'Outstanding' : 'Amount due'}</th>
           <th scope="col" className={cn(th, 'w-24 text-center')}>Actions</th>
         </tr>
@@ -153,6 +200,8 @@ function ItemsTable({ items, kind, onEdit, onDelete }: {
               </td>
               <td className={cn(td, !l.detail && 'italic text-muted')}>{l.detail ?? 'Not specified'}</td>
               <td className={td}>{loan ? <LoanStatusPill l={l} /> : <DueBadge date={l.dueDate} amount={l.amount} />}</td>
+              {loan && <td className={cn(td, 'whitespace-nowrap text-right tabular', l.interestRate == null && 'text-muted')}>{l.interestRate == null ? '—' : `${l.interestRate}%`}</td>}
+              {loan && <td className={cn(td, 'whitespace-nowrap text-right tabular', l.loanAmount == null && 'text-muted')}>{l.loanAmount == null ? '—' : <Money value={l.loanAmount} />}</td>}
               <td className={cn(td, 'whitespace-nowrap text-right font-semibold')}>
                 <Money value={l.amount} />
                 {l.typedAmount !== undefined && <span className="block text-xs font-normal text-muted">Paid off · was <Money value={l.typedAmount} /></span>}
@@ -179,7 +228,12 @@ function ItemsTable({ items, kind, onEdit, onDelete }: {
           );
         })}
         <tr className="bg-background/60">
-          <td colSpan={3} className={cn(td, 'text-right text-xs font-semibold uppercase tracking-wide text-muted')}>Total</td>
+          <td colSpan={loan ? 4 : 3} className={cn(td, 'text-right text-xs font-semibold uppercase tracking-wide text-muted')}>Total</td>
+          {loan && (
+            <td className={cn(td, 'whitespace-nowrap text-right font-semibold')}>
+              {items.some((l) => l.loanAmount != null) ? <Money value={items.reduce((a, l) => a + (l.loanAmount ?? 0), 0)} /> : <span className="text-muted">—</span>}
+            </td>
+          )}
           <td className={cn(td, 'whitespace-nowrap text-right font-semibold')}><Money value={items.reduce((a, l) => a + (l.amount ?? 0), 0)} /></td>
           <td />
         </tr>
@@ -188,10 +242,18 @@ function ItemsTable({ items, kind, onEdit, onDelete }: {
   );
 }
 
+const SHOW_CLOSED_KEY = 'pt.liabilities.showClosed';
+
 export function LiabilitiesPage() {
   const { data, isLoading, error } = useLiabilities();
   const [editing, setEditing] = useState<{ id?: number; kind: ManualLiabilityKind; statusId?: string } | null>(null);
   const [removing, setRemoving] = useState<Liability | null>(null);
+  // Whether closed loans are listed; remembered on this browser. Hidden unless you turn them on.
+  const [showClosed, setShowClosed] = useState(() => localStorage.getItem(SHOW_CLOSED_KEY) === 'true');
+  const toggleClosed = (next: boolean) => {
+    setShowClosed(next);
+    localStorage.setItem(SHOW_CLOSED_KEY, String(next));
+  };
   if (error) return <LoadError error={error} />;
   if (isLoading || !data) return <Skeleton className="h-72 w-full" />;
   if (!data.available) {
@@ -206,16 +268,21 @@ export function LiabilitiesPage() {
   // Your 'Other' debts sit with the loans.
   const loans = data.items.filter((i) => i.kind !== 'credit_card');
   const cards = data.items.filter((i) => i.kind === 'credit_card');
+  // The count follows each loan's status: closed loans are counted apart.
+  const closedLoans = loans.filter((l) => l.status === 'closed').length;
+  const activeLoans = loans.length - closedLoans;
+  const shownLoans = showClosed ? loans : loans.filter((l) => l.status !== 'closed');
   // Compare INDmoney's own total with INDmoney's own rows; your entries are added on top of both.
   const mismatch =
     data.reportedTotal != null && data.reportedItemsTotal != null && Math.abs(data.reportedTotal - data.reportedItemsTotal) > 1;
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-  const card = 'min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col';
-  const scroll = 'overflow-x-auto p-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto';
+  // Each card is as tall as its table (no empty space under the rows), and only shrinks and scrolls when the window is too short.
+  const card = 'min-w-0 lg:flex lg:min-h-0 lg:flex-[0_1_auto] lg:flex-col';
+  const scroll = 'overflow-x-auto p-0 lg:min-h-0 lg:overflow-y-auto';
 
   return (
-    // On large screens the page fills the window above the footer; each table scrolls inside its card.
+    // On large screens the page fits the window above the footer; a long table scrolls inside its card.
     <div className="space-y-4 lg:flex lg:min-h-0 lg:flex-1 lg:basis-0 lg:flex-col lg:space-y-0 lg:gap-4">
       <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-3 [&>:first-child]:col-span-2 sm:[&>:first-child]:col-span-1">
         <Stat
@@ -223,7 +290,10 @@ export function LiabilitiesPage() {
           icon={<Scale />}
           value={data.total}
         />
-        <Stat label="Loans" icon={<Landmark />} value={data.loansTotal} hint={count(loans.length, 'loan')} />
+        <Stat
+          label="Loans" icon={<Landmark />} value={data.loansTotal}
+          hint={`${count(activeLoans, 'active loan')}${closedLoans ? ` · ${closedLoans} closed` : ''}`}
+        />
         <Stat label="Credit card dues" icon={<CreditCard />} value={data.creditCardsTotal} hint={count(cards.length, 'card')} />
       </div>
 
@@ -236,10 +306,22 @@ export function LiabilitiesPage() {
       <Card className={card}>
         <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border px-5 py-1.5">
           <CardTitle className="text-sm">Loans</CardTitle>
-          <IconButton label="Add liability" icon={<Plus />} variant="outline" className="size-7" onClick={() => setEditing({ kind: 'loan' })} />
+          <span className="flex items-center gap-3">
+            {closedLoans > 0 && (
+              <span className="flex items-center gap-2 text-xs font-medium text-muted">
+                <span aria-hidden>Show closed ({closedLoans})</span>
+                <Switch checked={showClosed} onChange={toggleClosed} label={showClosed ? 'Hide closed loans' : 'Show closed loans'} />
+              </span>
+            )}
+            <IconButton label="Add liability" icon={<Plus />} variant="outline" className="size-7" onClick={() => setEditing({ kind: 'loan' })} />
+          </span>
         </CardHeader>
         <CardContent className={scroll}>
-          {loans.length ? <ItemsTable items={loans} kind="loan" onEdit={(l) => setEditing({ id: l.manualId, kind: 'loan', statusId: l.id })} onDelete={setRemoving} /> : <Unavailable>No loans.</Unavailable>}
+          {shownLoans.length ? (
+            <ItemsTable items={shownLoans} kind="loan" onEdit={(l) => setEditing({ id: l.manualId, kind: 'loan', statusId: l.id })} onDelete={setRemoving} />
+          ) : (
+            <Unavailable>{loans.length ? 'All your loans are closed. Turn on Show closed to see them.' : 'No loans.'}</Unavailable>
+          )}
         </CardContent>
       </Card>
 
@@ -262,11 +344,12 @@ export function LiabilitiesPage() {
         // The loan being edited, read fresh so the dialog shows a status change as soon as it is saved.
         const loan = editing.statusId ? data.items.find((i) => i.id === editing.statusId && i.statusKey) : undefined;
         const close = () => setEditing(null);
-        if (loan && editing.id === undefined) return <LoanStatusDialog l={loan} onClose={close} />;
+        if (loan && editing.id === undefined) return <LoanEditDialog l={loan} onClose={close} />;
         return (
           <ManualLiabilityDialog
             id={editing.id}
             kind={editing.kind}
+            loan={loan}
             onClose={close}
             header={loan && <div className="mb-4 border-b border-border pb-4"><LoanStatusField l={loan} /></div>}
           />

@@ -12,7 +12,7 @@ export function Footer({ className }: { className?: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <LogoMark className="size-4" />
         <span className="text-xs font-extrabold tracking-tight">
-          <span className="text-navy">Paisa</span>
+          <span className="text-navy dark:text-ink">Paisa</span>
           <span className="bg-gradient-to-b from-brand-bright to-brand-ink bg-clip-text text-transparent">Track</span>
         </span>
         <span className="border-l border-border pl-3 ml-1">© {new Date().getFullYear()} PaisaTrack. All rights reserved.</span>

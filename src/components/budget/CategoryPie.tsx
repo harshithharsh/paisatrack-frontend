@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import type { BudgetAccount, BudgetCategoryView, BudgetKind } from '@/lib/api';
+import type { AccountRef, BudgetAccount, BudgetCategoryView, BudgetKind } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { AccountsPanel } from './AccountsPanel';
 import { Donut, withShares } from './Donut';
@@ -41,8 +41,11 @@ function Toggle<T extends string>({ value, options, onChange, label }: { value: 
  * Pie of this month's expenses (or income): by category, actual or planned; or by the bank account or
  * credit card the money moved through.
  */
-export function CategoryPie({ categories, accounts = [], kind = 'expense', className }: {
+export function CategoryPie({ categories, accounts = [], kind = 'expense', className, onPickAccount, onPickCategory }: {
   className?: string;
+  /** Click an account or a category to list its transactions. */
+  onPickAccount?: (a: AccountRef) => void;
+  onPickCategory?: (id: number, name: string) => void;
   categories: BudgetCategoryView[];
   accounts?: BudgetAccount[];
   kind?: BudgetKind;
@@ -76,7 +79,7 @@ export function CategoryPie({ categories, accounts = [], kind = 'expense', class
       </CardHeader>
       <CardContent className="min-h-0 flex-1 overflow-y-auto p-4 pt-0">
         {by === 'account' ? (
-          <AccountsPanel accounts={accounts} />
+          <AccountsPanel accounts={accounts} onPick={onPickAccount} />
         ) : rows.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted">
             {income ? 'No income recorded yet this month.' : 'Nothing spent yet this month.'} Add a transaction to see it here.
@@ -87,6 +90,7 @@ export function CategoryPie({ categories, accounts = [], kind = 'expense', class
             views={categoryViews}
             label={`${what} by category, ${measure}`}
             centerLabel={measure === 'planned' ? 'Planned' : actualWord}
+            onPick={onPickCategory && ((r) => onPickCategory(Number(r.key), r.name))}
           />
         )}
       </CardContent>

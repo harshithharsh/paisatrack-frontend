@@ -34,7 +34,7 @@ export function LogoMark({ className }: { className?: string }) {
 export function Wordmark() {
   return (
     <p className="text-[1.3125rem] font-extrabold leading-none tracking-tight">
-      <span className="text-navy">Paisa</span>
+      <span className="text-navy dark:text-ink">Paisa</span>
       <span className="bg-gradient-to-b from-brand-bright to-brand-ink bg-clip-text text-transparent">Track</span>
     </p>
   );

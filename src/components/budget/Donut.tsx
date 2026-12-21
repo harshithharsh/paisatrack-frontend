@@ -93,7 +93,7 @@ export function DonutRing({ slices, total, label, centerLabel, size = 'size-48',
             endAngle={-270}
             paddingAngle={slices.length > 1 ? 1.5 : 0}
             cornerRadius={3}
-            stroke="#ffffff"
+            stroke="var(--color-surface)"
             strokeWidth={2}
             isAnimationActive={false}
             onMouseEnter={(_, i) => { setOver(slices[i]?.key ?? null); onHover?.(slices[i]?.key ?? null); }}
@@ -123,11 +123,13 @@ export function DonutRing({ slices, total, label, centerLabel, size = 'size-48',
 }
 
 /** A donut with a legend of amounts and shares. `views` are the other row sets this donut can switch to. */
-export function Donut({ rows, views = [rows], label, centerLabel }: {
+export function Donut({ rows, views = [rows], label, centerLabel, onPick }: {
   rows: DonutRow[];
   views?: DonutRow[][];
   label: string;
   centerLabel: string;
+  /** Set to make each name a button (e.g. to list that category's transactions). */
+  onPick?: (row: DonutRow) => void;
 }) {
   const { slices, total } = useDonutSlices(rows, views);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -159,6 +161,8 @@ export function Donut({ rows, views = [rows], label, centerLabel }: {
                     >
                       {s.name} <ChevronDown className={cn('size-3.5 shrink-0 transition-transform', showOther && 'rotate-180')} />
                     </button>
+                  ) : onPick ? (
+                    <button type="button" onClick={() => onPick(s)} title={`Show ${s.name} transactions`} aria-label={`Show ${s.name} transactions`} className="block max-w-full truncate text-left hover:text-brand-ink hover:underline">{s.name}</button>
                   ) : (
                     <span className="block truncate">{s.name}</span>
                   )}
@@ -172,7 +176,11 @@ export function Donut({ rows, views = [rows], label, centerLabel }: {
                 {s.folded.map((r) => (
                   <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-2 py-1 text-xs text-muted">
                     <span className="min-w-0">
-                      <span className="block truncate">{r.name}</span>
+                      {onPick ? (
+                        <button type="button" onClick={() => onPick(r)} title={`Show ${r.name} transactions`} aria-label={`Show ${r.name} transactions`} className="block max-w-full truncate text-left hover:text-brand-ink hover:underline">{r.name}</button>
+                      ) : (
+                        <span className="block truncate">{r.name}</span>
+                      )}
                       <span className="block tabular">{formatINR(r.value, { whole: true })}</span>
                     </span>
                     <span className="text-right tabular">{formatShare(r.share)}</span>

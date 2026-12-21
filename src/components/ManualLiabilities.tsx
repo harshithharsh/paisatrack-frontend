@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { parseAmount } from '@/components/GoalForm';
 import { Money } from '@/components/Money';
@@ -11,13 +12,81 @@ import { Input, Select } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useDeleteManualLiability, useManualLiabilities, useSaveManualLiability } from '@/hooks/usePortfolio';
-import type { ManualLiability, ManualLiabilityInput, ManualLiabilityKind } from '@/lib/api';
+import { api, type Liability, type LoanEditInput, type ManualLiability, type ManualLiabilityInput, type ManualLiabilityKind } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 
 export const KIND_LABEL: Record<ManualLiabilityKind, string> = { loan: 'Loan', credit_card: 'Credit card', other: 'Other' };
 
-const fmtAmount = (n: number | undefined) =>
-  n === undefined ? '' : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n);
+const fmtAmount = (n: number | undefined | null) =>
+  n === undefined || n === null ? '' : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n);
+
+/** The loan types to pick from. */
+export const LOAN_TYPES = [
+  'Home loan', 'Personal loan', 'Gold loan', 'Vehicle loan', 'Mutual fund loan', 'Education loan',
+  'Loan against property', 'Business loan', 'Consumer durable loan', 'Loan from family or friends', 'Other',
+];
+
+/** A loan's own details as typed in a form: its type, how much was borrowed, and interest (% a year). */
+export interface LoanDetails { loanType: string; loanAmount: string; interestRate: string }
+export const loanDetailsOf = (l?: Liability): LoanDetails => ({
+  loanType: l?.loanType ?? '',
+  loanAmount: fmtAmount(l?.loanAmount),
+  interestRate: l?.interestRate == null ? '' : String(l.interestRate),
+});
+const rateOf = (text: string): number | null => {
+  const t = text.replace(/[%\s]/g, '');
+  return /^\d+(\.\d{1,2})?$/.test(t) && Number(t) <= 100 ? Number(t) : null;
+};
+export function validateLoanDetails(d: LoanDetails) {
+  const e: Record<string, string> = {};
+  if (d.loanAmount.trim() && parseAmount(d.loanAmount) === null) e.loanAmount = 'Enter the loan amount in ₹';
+  if (d.interestRate.trim() && rateOf(d.interestRate) === null) e.interestRate = 'Enter a yearly rate from 0 to 100';
+  return e;
+}
+/** The details as the API takes them: an empty field clears it. */
+export const loanDetailsToEdit = (d: LoanDetails): Omit<LoanEditInput, 'key'> => ({
+  loanType: d.loanType.trim() || null,
+  loanAmount: d.loanAmount.trim() ? parseAmount(d.loanAmount) : null,
+  interestRate: d.interestRate.trim() ? rateOf(d.interestRate) : null,
+});
+
+/** Loan type, loan amount and interest %: the same fields for your own loans and synced ones. */
+export function LoanDetailFields({ value, onChange, errors }: {
+  value: LoanDetails;
+  onChange: (d: LoanDetails) => void;
+  errors: Record<string, string>;
+}) {
+  const label = 'block text-xs font-medium text-muted';
+  const field = 'mt-1 h-9 w-full';
+  const optional = <span className="font-normal text-muted/70"> · optional</span>;
+  const err = (k: string) => errors[k] && <p className="mt-1 text-xs text-loss-ink">{errors[k]}</p>;
+  // A type from INDmoney or saved earlier ("Car Loan") matches its listed one; one not listed is kept as its own choice.
+  const typed = value.loanType.trim();
+  const listed = LOAN_TYPES.find((t) => t.toLowerCase() === typed.toLowerCase());
+  const typeValue = listed ?? typed;
+  const typeOptions = typed && !listed ? [...LOAN_TYPES, typed] : LOAN_TYPES;
+  return (
+    <>
+      <label className="block">
+        <span className={label}>Loan type{optional}</span>
+        <Select aria-label="Loan type" className={field} value={typeValue} onChange={(e) => onChange({ ...value, loanType: e.target.value })}>
+          <option value="">Not specified</option>
+          {typeOptions.map((t) => <option key={t} value={t}>{t}</option>)}
+        </Select>
+      </label>
+      <label className="block">
+        <span className={label}>Loan amount (₹){optional}</span>
+        <Input className={field} inputMode="decimal" placeholder="e.g. 5,00,000" value={value.loanAmount} onChange={(e) => onChange({ ...value, loanAmount: e.target.value })} />
+        {err('loanAmount')}
+      </label>
+      <label className="block">
+        <span className={label}>Interest (% a year){optional}</span>
+        <Input className={field} inputMode="decimal" placeholder="e.g. 9.5" value={value.interestRate} onChange={(e) => onChange({ ...value, interestRate: e.target.value })} />
+        {err('interestRate')}
+      </label>
+    </>
+  );
+}
 
 export function validateLiability(v: { name: string; amount: string; dueDate: string }) {
   const e: Record<string, string> = {};
@@ -28,12 +97,14 @@ export function validateLiability(v: { name: string; amount: string; dueDate: st
   return e;
 }
 
-export function ManualLiabilityForm({ initial, defaultKind = 'loan', submitting, serverError, onSubmit, onCancel, onDelete, deleting }: {
+export function ManualLiabilityForm({ initial, initialDetails, defaultKind = 'loan', submitting, serverError, onSubmit, onCancel, onDelete, deleting }: {
   initial?: ManualLiabilityInput;
+  /** A loan's type, loan amount and interest, shown when the type is Loan. */
+  initialDetails?: LoanDetails;
   defaultKind?: ManualLiabilityKind;
   submitting?: boolean;
   serverError?: string | null;
-  onSubmit: (l: ManualLiabilityInput) => void;
+  onSubmit: (l: ManualLiabilityInput, details: LoanDetails) => void;
   onCancel: () => void;
   /** Shown only when editing. */
   onDelete?: () => void;
@@ -45,14 +116,15 @@ export function ManualLiabilityForm({ initial, defaultKind = 'loan', submitting,
   const [lender, setLender] = useState(initial?.lender ?? '');
   const [amount, setAmount] = useState(fmtAmount(initial?.amount));
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? '');
+  const [details, setDetails] = useState<LoanDetails>(initialDetails ?? loanDetailsOf());
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    const e = validateLiability({ name, amount, dueDate });
+    const e = { ...validateLiability({ name, amount, dueDate }), ...(kind === 'loan' ? validateLoanDetails(details) : {}) };
     setErrors(e);
     if (Object.keys(e).length) return;
-    onSubmit({ name: name.trim(), kind, lender: lender.trim() || null, amount: parseAmount(amount) ?? 0, dueDate: dueDate || null });
+    onSubmit({ name: name.trim(), kind, lender: lender.trim() || null, amount: parseAmount(amount) ?? 0, dueDate: dueDate || null }, details);
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs text-loss-ink">{errors[k]}</p>;
 
@@ -88,6 +160,7 @@ export function ManualLiabilityForm({ initial, defaultKind = 'loan', submitting,
           <Input className={field} type="date" aria-label="Due date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           {err('dueDate')}
         </label>
+        {kind === 'loan' && <LoanDetailFields value={details} onChange={setDetails} errors={errors} />}
       </div>
       {serverError && <p className="text-sm text-loss-ink" role="alert">{serverError}</p>}
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
@@ -110,16 +183,38 @@ export function ManualLiabilityForm({ initial, defaultKind = 'loan', submitting,
 }
 
 /** Add or edit one of your own liabilities in a dialog. `id` set means edit. */
-export function ManualLiabilityDialog({ id, kind, onClose, header }: {
+export function ManualLiabilityDialog({ id, kind, onClose, header, loan }: {
   id?: number;
   kind: ManualLiabilityKind;
   onClose: () => void;
   /** Shown above the form (the Liabilities page puts the loan's status here). */
   header?: ReactNode;
+  /** The loan as the Liabilities page shows it, for its loan type, loan amount and interest. */
+  loan?: Liability;
 }) {
   const { data } = useManualLiabilities();
   const save = useSaveManualLiability();
   const del = useDeleteManualLiability();
+  const qc = useQueryClient();
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+  // Saves the loan, then its details (they're kept by the loan's key, so a new loan needs its id first).
+  const submit = (liability: ManualLiabilityInput, details: LoanDetails) => {
+    setDetailsError(null);
+    save.mutate({ id: item?.id, liability }, {
+      onSuccess: async (saved) => {
+        if (liability.kind === 'loan') {
+          try {
+            await api.saveLoanEdits({ key: `manual:${saved.id}`, ...loanDetailsToEdit(details) });
+          } catch (e) {
+            setDetailsError(e instanceof Error ? e.message : 'Couldn’t save the loan details');
+            return;
+          }
+          await qc.invalidateQueries();
+        }
+        onClose();
+      },
+    });
+  };
   const item = id === undefined ? undefined : data?.liabilities.find((m) => m.id === id);
   if (id !== undefined && !item) return null;
   return (
@@ -127,11 +222,12 @@ export function ManualLiabilityDialog({ id, kind, onClose, header }: {
       {header}
       <ManualLiabilityForm
         initial={item}
+        initialDetails={loanDetailsOf(loan)}
         defaultKind={kind}
         submitting={save.isPending}
-        serverError={(save.error ?? del.error)?.message ?? null}
+        serverError={detailsError ?? (save.error ?? del.error)?.message ?? null}
         onCancel={onClose}
-        onSubmit={(liability) => save.mutate({ id: item?.id, liability }, { onSuccess: onClose })}
+        onSubmit={submit}
         onDelete={item ? () => del.mutate(item.id, { onSuccess: onClose }) : undefined}
         deleting={del.isPending}
       />

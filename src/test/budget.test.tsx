@@ -100,48 +100,36 @@ describe('line trend', () => {
 });
 
 describe('<BudgetPage>', () => {
-  it('shows each category as a bar, flags overspending, and opens to its transactions', async () => {
+  it('shows each category as a bar, flags overspending, and each row has its own + button', async () => {
     renderPage();
     const bar = await screen.findByRole('progressbar', { name: 'Daily Living against plan' });
     expect(bar).toHaveAttribute('aria-valuetext', '107% used, ₹1,000 over');
     expect(screen.getByRole('progressbar', { name: 'Bills against plan' })).toHaveAttribute('aria-valuetext', '0% used, ₹3,000 left');
-
-    fireEvent.click(screen.getByRole('button', { name: 'List view' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Daily Living/ }));
-    const panel = document.getElementById('cat-2')!;
-    expect(within(panel).getByText('Weekly shop')).toBeInTheDocument();
-    expect(within(panel).getByText('DMart')).toBeInTheDocument();
-    expect(within(panel).queryByText('October salary')).not.toBeInTheDocument();
-  });
-
-  it('shows categories as tiles by default, each with its own + button', async () => {
-    renderPage();
-    const tiles = await screen.findByRole('list', { name: 'Categories' });
-    expect(within(tiles).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(tiles).getByRole('progressbar', { name: 'Daily Living against plan' })).toHaveAttribute('aria-valuetext', '107% used, ₹1,000 over');
-    expect(within(tiles).queryByRole('button', { name: /^Daily Living/ })).not.toBeInTheDocument();
-    fireEvent.click(within(tiles).getByRole('button', { name: 'Add transaction to Bills' }));
+    // Only the list: no tiles or layout switch.
+    expect(screen.queryByRole('button', { name: 'Tiles view' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Bills/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add transaction to Bills' }));
     expect(within(screen.getByRole('form', { name: 'Add transaction' })).getByLabelText(/^Category/)).toHaveValue('3');
   });
 
-  it('opens a tile to its lines as rings, a ring to its transactions, and the title steps back each level', async () => {
+  it('opens a row to its lines as rings, a ring to its transactions, and steps back', async () => {
     renderPage();
-    const tiles = await screen.findByRole('list', { name: 'Categories' });
-    fireEvent.click(within(tiles).getByRole('button', { name: 'Open Daily Living' }));
-    expect(screen.queryByRole('list', { name: 'Categories' })).not.toBeInTheDocument();
+    const row = await screen.findByRole('button', { name: /^Daily Living/ });
+    fireEvent.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
 
-    // Level 1: the lines as rings, no transactions yet
+    // The lines as rings, no transactions yet
     const rings = screen.getByRole('list', { name: 'Daily Living lines' });
     const groceries = within(rings).getByRole('button', { name: /^Open Groceries: ₹16,000 of ₹8,000, ₹8,000 over/ });
     expect(groceries).toHaveTextContent('200%');
     expect(within(rings).getByRole('button', { name: /^Open Fuel:/ })).toHaveTextContent('0%');
     expect(screen.queryByText('DMart')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close Daily Living' })).toHaveFocus();
 
-    // Level 2: one line's trend and transactions
+    // One line's trend and transactions
     fireEvent.click(groceries);
     expect(screen.getByRole('region', { name: 'Groceries' })).toBeInTheDocument();
     expect(screen.getByText('DMart')).toBeInTheDocument();
+    expect(screen.queryByText('October salary')).not.toBeInTheDocument();
     expect(await screen.findByRole('img', { name: /^Groceries by month: .*September 2026 ₹7,000, October 2026 ₹16,000/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Year' }));
     expect(screen.getByRole('img', { name: 'Groceries by year: 2026 ₹23,000' })).toBeInTheDocument();
@@ -149,10 +137,21 @@ describe('<BudgetPage>', () => {
     expect(screen.getByRole('list', { name: 'Daily Living lines' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Open Groceries/ })).toHaveFocus();
 
-    // Back to the tiles
-    fireEvent.click(screen.getByRole('button', { name: 'Close Daily Living' }));
-    expect(screen.getByRole('list', { name: 'Categories' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Open Daily Living' })).toHaveFocus());
+    // The row closes again
+    fireEvent.click(row);
+    expect(screen.queryByRole('list', { name: 'Daily Living lines' })).not.toBeInTheDocument();
+  });
+
+  it('lists all income (or all expenses) when you click its total at the top', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all income' }));
+    expect(screen.getByRole('tab', { name: 'Transactions' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('All income')).toBeInTheDocument();
+    expect(screen.getByText('October salary')).toBeInTheDocument();
+    expect(screen.queryByText('DMart')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all expenses' }));
+    expect(screen.getByText('DMart')).toBeInTheDocument();
+    expect(screen.queryByText('October salary')).not.toBeInTheDocument();
   });
 
   it('opens on Income by default', async () => {
@@ -306,6 +305,32 @@ describe('accounts', () => {
     expect(realMoney(budget.accounts)).toEqual({ money: 41500, owed: 6000, net: 35500, wallets: 470, entered: 3, total: 4 });
   });
 
+  it('lists one account’s or one category’s transactions when you click it', async () => {
+    renderPage(budget, 'income');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show HDFC Bank transactions' }));
+    // The left card switches to Transactions, just HDFC Bank's: the salary and the ₹10,000, not the card's DMart.
+    expect(screen.getByRole('tab', { name: 'Transactions' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/^2 transactions/)).toBeInTheDocument();
+    expect(screen.getByText('October salary')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Edit Groceries, ₹10,000/ })).toBeInTheDocument();
+    expect(screen.queryByText('DMart')).not.toBeInTheDocument();
+    // Clearing it shows them all again.
+    fireEvent.click(screen.getByRole('button', { name: 'Show all transactions, not just HDFC Bank' }));
+    expect(screen.getByText('DMart')).toBeInTheDocument();
+
+    // An income category from the pie's list.
+    fireEvent.click(screen.getByRole('tab', { name: 'Category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Income transactions' }));
+    expect(screen.getByText(/^1 transaction\b/)).toBeInTheDocument();
+    expect(screen.getByText('October salary')).toBeInTheDocument();
+    expect(screen.queryByText('DMart')).not.toBeInTheDocument();
+    // Going back to Categories drops the filter.
+    fireEvent.click(screen.getByRole('tab', { name: 'Categories' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Transactions' }));
+    expect(screen.getByText('DMart')).toBeInTheDocument();
+  });
+
   it('switches the pie card to your accounts, with INDmoney shown only for reference, and saves a typed balance', async () => {
     const fetchMock = renderPage();
     fireEvent.click(await screen.findByRole('tab', { name: 'Account' }));
@@ -318,8 +343,8 @@ describe('accounts', () => {
     expect(screen.getByLabelText('Balance of HDFC Bank')).toHaveValue('₹41,500');
     // INDmoney's figure shows only where it differs from yours; the rest is in the name's tooltip.
     expect(screen.getByText('INDmoney ₹43,000')).toBeInTheDocument();
-    expect(screen.getByText('HDFC Bank', { selector: 'p' }).parentElement).toHaveAttribute('title', expect.stringContaining('−₹10,000 out this month'));
-    expect(screen.getByText('Cash', { selector: 'p' }).parentElement).not.toHaveAttribute('title');
+    expect(screen.getByRole('button', { name: 'Show HDFC Bank transactions' }).parentElement).toHaveAttribute('title', expect.stringContaining('−₹10,000 out this month'));
+    expect(screen.getByRole('button', { name: 'Show Cash transactions' }).parentElement).not.toHaveAttribute('title');
     expect(screen.queryByRole('tab', { name: 'Planned' })).not.toBeInTheDocument();
 
     const cash = screen.getByLabelText('Balance of Cash');

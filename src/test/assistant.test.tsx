@@ -30,55 +30,97 @@ const renderWith = (ui: React.ReactNode, path = '/') => {
 
 beforeEach(() => localStorage.clear());
 
-describe('<SettingsPage> tabs', () => {
-  it('opens on Data connections and switches to Assistant', async () => {
-    const user = userEvent.setup();
-    // Connection endpoints are unavailable here; the Data connections tab shows its error state.
-    serve((url) => (url.includes('/settings/assistant') ? { body: settings(false) } : { status: 503, body: { error: { message: 'Unavailable' } } }));
-    renderWith(<SettingsPage />, '/settings');
-    expect(screen.getByRole('tab', { name: 'Data connections' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('tab', { name: 'Rupa' }));
-    expect(screen.getByRole('tab', { name: 'Rupa' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('Not set')).toBeInTheDocument();
-  });
-});
-
 describe('<SettingsPage>', () => {
-  it('saves the API key without ever showing it, and changes the model', async () => {
-    const user = userEvent.setup();
-    let current = settings(false);
-    const fetchMock = serve((url, init) => {
-      if (init?.method === 'PUT') {
-        const body = JSON.parse(String(init.body));
-        current = body.apiKey ? settings(true) : body.model ? { ...current, model: body.model } : current;
-        return { body: current };
-      }
-      return { body: current };
-    });
-    renderWith(<SettingsPage />, '/settings?tab=assistant');
-    expect(await screen.findByText('Not set')).toBeInTheDocument();
-    const field = screen.getByLabelText('Anthropic API key');
-    expect(field).toHaveAttribute('type', 'password');
-    await user.type(field, 'sk-ant-test-key-1234');
-    await user.click(screen.getByRole('button', { name: /Save key/ }));
-    expect(await screen.findByText(/Set · ends in 1234/)).toBeInTheDocument();
-    expect(field).toHaveValue('');
-    expect(JSON.parse(String(fetchMock.mock.calls.find((c) => c[1]?.method === 'PUT')![1]!.body))).toEqual({ apiKey: 'sk-ant-test-key-1234' });
+  const me = (isOwner: boolean) => ({ name: 'Asha', email: 'asha@example.com', isOwner });
 
-    await user.selectOptions(screen.getByRole('combobox'), 'claude-haiku-5-5');
-    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)![1]!.body))).toEqual({ model: 'claude-haiku-5-5' });
+  it('shows your account, theme and data; no Rupa, AI keys, Upstox or INDmoney for other users', async () => {
+    serve((url) => (url.includes('/auth') ? { body: me(false) } : { status: 404, body: {} }));
+    renderWith(<SettingsPage />, '/settings');
+    expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Theme')).toBeInTheDocument();
+    expect(screen.getByText('Your data')).toBeInTheDocument();
+    expect(screen.getByText('Delete account')).toBeInTheDocument();
+    expect(screen.queryByText('INDmoney')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Rupa|API key|Upstox/)).not.toBeInTheDocument();
+  });
+
+  it('edits your name', async () => {
+    const user = userEvent.setup();
+    let current = me(false);
+    const fetchMock = serve((url, init) => {
+      if (url.includes('/auth/name')) current = { ...current, name: JSON.parse(String(init!.body)).name };
+      return url.includes('/auth') ? { body: current } : { status: 404, body: {} };
+    });
+    renderWith(<SettingsPage />, '/settings');
+    await user.click(await screen.findByRole('button', { name: 'Edit name' }));
+    const field = screen.getByLabelText('Your name');
+    expect(field).toHaveValue('Asha');
+    await user.clear(field);
+    await user.type(field, 'Asha Menon{Enter}');
+    expect(await screen.findByText('Asha Menon')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your name')).not.toBeInTheDocument();
+    const put = fetchMock.mock.calls.find(([u]) => String(u).includes('/auth/name'));
+    expect(put![1]!.method).toBe('PUT');
+    expect(JSON.parse(String(put![1]!.body))).toEqual({ name: 'Asha Menon' });
+  });
+
+  it('switches between light, dark and system, and remembers it', async () => {
+    const user = userEvent.setup();
+    serve((url) => (url.includes('/auth') ? { body: me(false) } : { status: 404, body: {} }));
+    renderWith(<SettingsPage />, '/settings');
+    const group = await screen.findByRole('radiogroup', { name: 'Theme' });
+    expect(within(group).getByRole('radio', { name: /System/ })).toHaveAttribute('aria-checked', 'true');
+    await user.click(within(group).getByRole('radio', { name: /Dark/ }));
+    expect(document.documentElement).toHaveClass('dark');
+    expect(localStorage.getItem('pt.theme')).toBe('dark');
+    await user.click(within(group).getByRole('radio', { name: /Light/ }));
+    expect(document.documentElement).not.toHaveClass('dark');
+    expect(localStorage.getItem('pt.theme')).toBe('light');
+  });
+
+  it('shows INDmoney on the owner account', async () => {
+    serve((url) => {
+      if (url.includes('/auth')) return { body: me(true) };
+      if (url.includes('/connections/indmoney')) return { body: { provider: 'INDmoney', status: 'connected', authMethod: 'oauth', authorized: true, lastSuccessfulSyncAt: '2026-12-21T04:00:00Z', lastSync: null, missingConfig: [], scopes: [], serverUrl: 'x', dataSource: 'indmoney' } };
+      return { status: 404, body: {} };
+    });
+    renderWith(<SettingsPage />, '/settings');
+    expect(await screen.findByText('Connected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Disconnect/ })).toBeInTheDocument();
+    expect(screen.queryByText('Delete account')).not.toBeInTheDocument();
   });
 });
 
 describe('<AssistantChat>', () => {
-  it('points to Settings when there is no key', async () => {
+  it('says Rupa isn’t set up yet when the server has no key', async () => {
     const user = userEvent.setup();
     serve(() => ({ body: settings(false) }));
     renderWith(<AssistantChat />);
     await user.click(screen.getByRole('button', { name: 'Open Rupa' }));
     const panel = screen.getByRole('dialog', { name: 'Rupa' });
-    expect(await within(panel).findByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(await within(panel).findByText(/An AI key needs to be added on the PaisaTrack server/)).toBeInTheDocument();
+    expect(within(panel).queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
     expect(within(panel).getByRole('textbox', { name: 'Message Rupa' })).toBeDisabled();
+  });
+
+  it('expands and shrinks, and remembers the choice the next time it opens', async () => {
+    const user = userEvent.setup();
+    serve(() => ({ body: settings(true) }));
+    const { unmount } = renderWith(<AssistantChat />);
+    await user.click(screen.getByRole('button', { name: 'Open Rupa' }));
+    const panel = screen.getByRole('dialog', { name: 'Rupa' });
+    expect(panel.className).toContain('w-[min(26rem');
+    await user.click(within(panel).getByRole('button', { name: 'Expand Rupa' }));
+    expect(panel.className).toContain('w-[min(44rem');
+    expect(within(panel).getByRole('button', { name: 'Shrink Rupa' })).toHaveAttribute('aria-pressed', 'true');
+    unmount();
+
+    renderWith(<AssistantChat />);
+    await user.click(screen.getByRole('button', { name: 'Open Rupa' }));
+    const again = screen.getByRole('dialog', { name: 'Rupa' });
+    expect(again.className).toContain('w-[min(44rem');
+    await user.click(within(again).getByRole('button', { name: 'Shrink Rupa' }));
+    expect(again.className).toContain('w-[min(26rem');
   });
 
   it('sends a note, shows the reply and what changed, sends the history back, and undoes a change', async () => {
@@ -155,35 +197,10 @@ describe('<AssistantChat>', () => {
   });
 });
 
-describe('Gemini in Settings and the chat', () => {
+describe('Gemini in the chat', () => {
   const gSettings = (configured: boolean, model: string | null = null) => ({
     ...settings(false), provider: 'gemini',
     gemini: { apiKey: { configured, source: configured ? 'settings' : null, last4: configured ? 'mnop' : null }, model },
-  });
-
-  it('switches provider, saves the Gemini key, and lists models from Google', async () => {
-    const user = userEvent.setup();
-    let current: object = settings(false);
-    const puts: unknown[] = [];
-    serve((url, init) => {
-      if (url.endsWith('/gemini-models')) return { body: { models: [{ id: 'gemini-9-flash', label: 'Gemini 9 Flash' }, { id: 'gemini-9-pro', label: 'Gemini 9 Pro' }], model: 'gemini-9-flash' } };
-      if (init?.method === 'PUT') {
-        const body = JSON.parse(String(init.body));
-        puts.push(body);
-        current = body.provider ? gSettings(false) : body.geminiApiKey ? gSettings(true, 'gemini-9-flash') : current;
-      }
-      return { body: { gemini: { apiKey: { configured: false, source: null, last4: null }, model: null }, ...current } };
-    });
-    renderWith(<SettingsPage />, '/settings?tab=assistant');
-    await user.click(await screen.findByRole('button', { name: 'Gemini' }));
-    const field = await screen.findByLabelText('Gemini API key');
-    expect(screen.getByText(/free tier has daily limits/)).toBeInTheDocument();
-    await user.type(field, 'AIzaSyTestKey0123456789abcdefghijklmnop');
-    await user.click(screen.getByRole('button', { name: /Save key/ }));
-    expect(await screen.findByText(/Set · ends in mnop/)).toBeInTheDocument();
-    expect(await screen.findByRole('option', { name: 'Gemini 9 Pro' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toHaveValue('gemini-9-flash');
-    expect(puts).toEqual([{ provider: 'gemini' }, { geminiApiKey: 'AIzaSyTestKey0123456789abcdefghijklmnop' }]);
   });
 
   it('sends Gemini-shaped messages with the provider named', async () => {
@@ -236,5 +253,25 @@ describe('chat attachments', () => {
     expect(bodies[0].messages).toEqual([{ role: 'user', content: 'Please read the attached file.' }]);
     expect(within(screen.getByRole('list', { name: 'Attached files' })).getByText('note.txt')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Files to send' })).not.toBeInTheDocument();
+  });
+
+  it('lets the picker choose PDF and Word files, and attaches them', async () => {
+    const user = userEvent.setup(); // the picker's accept list applies here
+    serve(() => ({ body: settings(true) }));
+    renderWith(<AssistantChat />);
+    await user.click(screen.getByRole('button', { name: 'Open Rupa' }));
+    await screen.findByText('How can I help?');
+    const picker = screen.getByLabelText('Choose files to attach');
+    expect(picker.getAttribute('accept')).toContain('application/pdf');
+    expect(picker.getAttribute('accept')).toContain('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+
+    await user.upload(picker, [
+      new File(['%PDF-1.4'], 'Statement.PDF', { type: 'application/pdf' }),
+      new File(['PK'], 'notes.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+    ]);
+    const list = await screen.findByRole('list', { name: 'Files to send' });
+    expect(await within(list).findByText('Statement.PDF')).toBeInTheDocument();
+    expect(within(list).getByText('notes.docx')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

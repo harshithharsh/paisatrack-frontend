@@ -53,6 +53,26 @@ export function useReopenGoal() {
 }
 
 /** Switch a goal on or off, updating the list immediately and rolling back on error. */
+/** Saves a new goal order, showing it at once and putting the old order back if saving fails. */
+export function useReorderGoals() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.reorderGoals,
+    onMutate: async (ids: number[]) => {
+      await qc.cancelQueries({ queryKey: ['goals'] });
+      const prev = qc.getQueryData<GoalsResponse>(['goals']);
+      if (prev) {
+        const at = new Map(ids.map((id, i) => [id, i]));
+        const pos = (id: number) => at.get(id) ?? Infinity;
+        qc.setQueryData<GoalsResponse>(['goals'], { ...prev, goals: [...prev.goals].sort((a, b) => pos(a.id) - pos(b.id)) });
+      }
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && qc.setQueryData(['goals'], ctx.prev),
+    onSuccess: (data) => qc.setQueryData(['goals'], data),
+  });
+}
+
 export function useToggleGoal() {
   const qc = useQueryClient();
   return useMutation({

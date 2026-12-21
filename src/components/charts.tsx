@@ -106,12 +106,12 @@ export function PerformanceLine({ points }: { points: PerformancePoint[] }) {
             onMouseUp={endDrag}
             onMouseLeave={() => setDrag(null)}
           >
-            <CartesianGrid stroke="#eef0f3" vertical={false} />
+            <CartesianGrid stroke="var(--color-chart-grid)" vertical={false} />
             <XAxis
               dataKey="key"
               ticks={dayTicks}
               tickFormatter={(k: string) => dateOf.get(k) ?? ''}
-              tick={{ fontSize: 11, fill: '#64748b' }}
+              tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
               tickLine={false}
               axisLine={false}
               interval={0}
@@ -120,7 +120,7 @@ export function PerformanceLine({ points }: { points: PerformancePoint[] }) {
             <YAxis
               domain={domain ?? [0, 'auto']}
               tickFormatter={formatINRCompact}
-              tick={{ fontSize: 11, fill: '#64748b' }}
+              tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
               tickLine={false}
               axisLine={false}
               width={70}
@@ -129,7 +129,7 @@ export function PerformanceLine({ points }: { points: PerformancePoint[] }) {
             <Tooltip
               formatter={(v: number) => formatINR(v)}
               labelFormatter={(k: string) => labelOf.get(k) ?? k}
-              contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12 }}
+              contentStyle={{ borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-ink)', fontSize: 12 }}
             />
             {show.value && <Line type="monotone" dataKey="totalCurrentValue" name="Current value" stroke="#10b981" strokeWidth={2} dot={{ r: 3, strokeWidth: 0, fill: '#10b981' }} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />}
             {show.invested && <Line type="monotone" dataKey="totalInvested" name="Invested" stroke="#94a3b8" strokeWidth={2} strokeDasharray="4 4" dot={false} connectNulls isAnimationActive={false} />}
@@ -149,7 +149,7 @@ export function PerformanceLine({ points }: { points: PerformancePoint[] }) {
                 dataKey="key"
                 height={22}
                 stroke="#10b981"
-                fill="#f8fafc"
+                fill="var(--color-background)"
                 travellerWidth={8}
                 startIndex={range.start}
                 endIndex={range.end}

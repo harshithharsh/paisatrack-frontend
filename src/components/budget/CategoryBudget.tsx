@@ -287,8 +287,10 @@ function CategoryDetail({ cat, categories, transactions, editing, onAdd, onEdit,
 }
 
 /** One category: a bar against plan; opens to its lines and the transactions recorded in it. */
-export function CategoryRow({ cat, categories, transactions, today, editing, onAdd, onEdit }: {
+export function CategoryRow({ cat, categories, transactions, today, month, editing, onAdd, onEdit }: {
   cat: BudgetCategoryView;
+  /** The month being viewed (YYYY-MM), for a line's trend. */
+  month: string;
   categories: BudgetCategoryView[];
   transactions: BudgetTransaction[];
   today: number | null;
@@ -321,47 +323,15 @@ export function CategoryRow({ cat, categories, transactions, today, editing, onA
           <ChevronDown className={cn('col-start-2 row-start-1 size-4 text-muted transition-transform sm:col-start-auto sm:row-start-auto', expanded && 'rotate-180')} aria-hidden />
         </button>
       )}
-      {expanded && (
-        <CategoryDetail id={panelId} className="mx-4 mb-4" cat={cat} categories={categories} transactions={transactions} editing={editing} onAdd={onAdd} onEdit={onEdit} />
+      {/* Editing shows the lines to change; otherwise the same rings as an opened category: a ring opens that line. */}
+      {expanded && editing && (
+        <CategoryDetail id={panelId} className="mx-4 mb-4" cat={cat} categories={categories} transactions={transactions} editing onAdd={onAdd} onEdit={onEdit} />
       )}
-    </li>
-  );
-}
-
-export const tileOpenId = (categoryId: number) => `tile-open-${categoryId}`;
-
-/** One category as a tile: its bar against plan at a glance. The title opens it; + records a transaction in it. */
-export function CategoryTile({ cat, today, onAdd, onOpen }: {
-  cat: BudgetCategoryView;
-  today: number | null;
-  onAdd: (categoryId: number) => void;
-  onOpen: (categoryId: number) => void;
-}) {
-  const s = standing(cat.kind, cat.planned, cat.actual);
-  return (
-    <li className={cn('flex flex-col gap-1.5 rounded-xl border bg-surface px-3 py-2.5', s.over ? 'border-loss/60' : 'border-border')}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <button
-            id={tileOpenId(cat.id)}
-            type="button"
-            onClick={() => onOpen(cat.id)}
-            aria-label={`Open ${cat.name}`}
-            title={`Open ${cat.name}`}
-            className="group/open -mx-1 flex max-w-full items-center gap-0.5 rounded-md px-1 text-left text-sm font-medium hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-          >
-            <span className="truncate">{cat.name}</span>
-            <ChevronRight className="size-4 shrink-0 text-muted transition-transform group-hover/open:translate-x-0.5 group-hover/open:text-brand-ink" aria-hidden />
-          </button>
-          <p className="text-xs text-muted tabular">
-            {cat.planned > 0 ? <>Plan <Money value={cat.planned} whole className="not-italic" /></> : 'No plan'}
-          </p>
+      {expanded && !editing && (
+        <div id={panelId} className="mx-4 mb-4">
+          <CategoryOpen inline cat={cat} categories={categories} transactions={transactions} today={today} month={month} onAdd={onAdd} onEdit={onEdit} onClose={() => setOpen(false)} />
         </div>
-        <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Add transaction to ${cat.name}`} title="Add transaction" onClick={() => onAdd(cat.id)}>
-          <Plus />
-        </Button>
-      </div>
-      <BudgetBar kind={cat.kind} planned={cat.planned} actual={cat.actual} today={today} label={`${cat.name} against plan`} />
+      )}
     </li>
   );
 }
@@ -397,8 +367,10 @@ const ringOpenId = (key: string) => `ring-open-${key}`;
  * A tile opened in place of the grid: the category's bar and its lines as progress rings. A ring opens
  * that line's transactions. The title, with its ‹, goes back one level (transactions → lines → tiles).
  */
-export function CategoryOpen({ cat, categories, transactions, today, month, onAdd, onEdit, onClose }: {
+export function CategoryOpen({ cat, categories, transactions, today, month, onAdd, onEdit, onClose, inline = false }: {
   cat: BudgetCategoryView;
+  /** Inside an opened list row: the row already shows the name and bar, so only the rings and + show at the top. */
+  inline?: boolean;
   /** The month being viewed (YYYY-MM); a line's trend ends here. */
   month: string;
   categories: BudgetCategoryView[];
@@ -412,8 +384,13 @@ export function CategoryOpen({ cat, categories, transactions, today, month, onAd
   const [lineKey, setLineKey] = useState<string | null>(null);
   const back = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<string | null>(null);
+  const mounted = useRef(false);
   // Coming back from a line puts focus on its ring; otherwise on the title, which steps back.
+  // Opened inside a list row, focus stays on the row until you open a line.
   useLayoutEffect(() => {
+    const first = !mounted.current;
+    mounted.current = true;
+    if (inline && first) return;
     if (lineKey === null && returnTo.current) {
       document.getElementById(ringOpenId(returnTo.current))?.focus();
       returnTo.current = null;
@@ -431,7 +408,14 @@ export function CategoryOpen({ cat, categories, transactions, today, month, onAd
   const lineTxns = transactions.filter((t) => t.categoryId === cat.id && (lineKey === 'none' ? t.itemId === null : String(t.itemId) === lineKey));
 
   return (
-    <section aria-label={title} className="space-y-3 px-4 pb-2 pt-1">
+    <section aria-label={title} className={cn('space-y-3', inline ? 'pb-1' : 'px-4 pb-2 pt-1')}>
+      {inline && lineKey === null ? (
+        <div className="flex items-center justify-end">
+          <Button size="sm" variant="outline" aria-label={`Add transaction to ${cat.name}`} title="Add transaction" onClick={() => onAdd(cat.id)}>
+            <Plus /> Add transaction
+          </Button>
+        </div>
+      ) : (
       <div className="flex items-center gap-2">
         <button
           ref={back}
@@ -452,10 +436,11 @@ export function CategoryOpen({ cat, categories, transactions, today, month, onAd
           <Plus />
         </Button>
       </div>
+      )}
 
       {lineKey === null ? (
         <>
-          <BudgetBar kind={cat.kind} planned={cat.planned} actual={cat.actual} today={today} label={`${cat.name} against plan`} />
+          {!inline && <BudgetBar kind={cat.kind} planned={cat.planned} actual={cat.actual} today={today} label={`${cat.name} against plan`} />}
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4" aria-label={`${cat.name} lines`}>
             {cat.items.map((l) => {
               const st = standing(cat.kind, l.planned, l.actual);

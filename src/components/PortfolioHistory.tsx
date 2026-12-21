@@ -158,11 +158,11 @@ export function PortfolioHistory({ points, today = localDate() }: { points: Perf
                   <stop offset="1" stopColor="#10b981" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="#eef0f3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} minTickGap={24} />
-              <YAxis tickFormatter={formatINRCompact} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} width={64} domain={['auto', 'auto']} />
+              <CartesianGrid stroke="var(--color-chart-grid)" vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-muted)' }} tickLine={false} axisLine={false} minTickGap={24} />
+              <YAxis tickFormatter={formatINRCompact} tick={{ fontSize: 11, fill: 'var(--color-muted)' }} tickLine={false} axisLine={false} width={64} domain={['auto', 'auto']} />
               <Tooltip content={<HistoryTooltip />} cursor={{ stroke: '#94a3b8', strokeWidth: 1 }} />
-              <Area type="monotone" dataKey="value" stroke="#10b981" strokeWidth={2} fill="url(#historyFill)" dot={false} activeDot={{ r: 4, stroke: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+              <Area type="monotone" dataKey="value" stroke="#10b981" strokeWidth={2} fill="url(#historyFill)" dot={false} activeDot={{ r: 4, stroke: 'var(--color-surface)', strokeWidth: 2 }} isAnimationActive={false} />
               {hasInvested && (
                 <Line type="stepAfter" dataKey="invested" stroke="#94a3b8" strokeWidth={1.5} strokeDasharray="4 4" dot={false} connectNulls isAnimationActive={false} />
               )}

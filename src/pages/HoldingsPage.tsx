@@ -54,7 +54,7 @@ const subtitleOf = (h: Holding) =>
 /* ---------- KPI cards ---------- */
 
 function Kpi({ icon, label, children, sub, tone = 'brand' }: { icon: ReactNode; label: string; children: ReactNode; sub?: ReactNode; tone?: 'brand' | 'blue' | 'gold' }) {
-  const tones = { brand: 'bg-brand-soft text-brand-ink', blue: 'bg-[#e8f1fd] text-[#1d5fb8]', gold: 'bg-warn-soft text-warn-ink' };
+  const tones = { brand: 'bg-brand-soft text-brand-ink', blue: 'bg-[#e8f1fd] text-[#1d5fb8] dark:bg-[#132a4a] dark:text-[#93c5fd]', gold: 'bg-warn-soft text-warn-ink' };
   return (
     <Card className="flex min-w-0 items-center gap-2.5 px-3 py-2.5">
       <span className={cn('hidden size-8 shrink-0 sm:flex items-center justify-center rounded-lg [&_svg]:size-4', tones[tone])}>{icon}</span>

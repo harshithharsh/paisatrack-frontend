@@ -24,6 +24,11 @@ export const useCreateLogin = () => useAuthChange((v: { name: string; password: 
 export const useLogIn = () => useAuthChange((v: { email: string; password: string }) => api.logIn(v.password, v.email));
 export const useSignUp = () => useAuthChange(api.signUp);
 export const useGoogleSignIn = () => useAuthChange(api.googleSignIn);
+/** Changes your own name; only the signed-in state is updated. */
+export const useSetName = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.setName, onSuccess: (state) => qc.setQueryData(AUTH_KEY, state) });
+};
 // Signing out also forgets the saved Rupa chats in this browser, so the next account starts clean.
 export const useLogOut = () => useAuthChange<void>(async () => {
   const state = await api.logOut();

@@ -93,7 +93,8 @@ describe('<NetWorthCard>', () => {
     const { unmount } = render(<MemoryRouter><NetWorthCard summary={s} /></MemoryRouter>);
     expect(screen.getByText('₹8,10,25,610')).toBeInTheDocument();
     expect(screen.getByText('₹16,86,707')).toBeInTheDocument();
-    expect(screen.getByText(/assets − .* owed/)).toBeInTheDocument();
+    expect(screen.queryByText(/assets − .* owed/)).not.toBeInTheDocument();
+    expect(screen.getByText('Investments − Liabilities')).toBeInTheDocument();
     expect(screen.queryByText(/As reported by INDmoney/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Liabilities/ })).toHaveAttribute('href', '/liabilities');
     unmount();

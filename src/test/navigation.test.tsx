@@ -55,7 +55,7 @@ describe('footer', () => {
     renderLayout();
     const footer = screen.getByRole('contentinfo');
     expect(footer).toHaveTextContent(`© ${new Date().getFullYear()} PaisaTrack. All rights reserved.`);
-    expect(within(footer).getByText('Version 1.0')).toBeInTheDocument();
+    expect(within(footer).getByText('Version 2.0')).toBeInTheDocument();
     expect(within(footer).getByText(/^Last updated /)).toBeInTheDocument();
     expect(within(footer).getByText('Quadpact').tagName).toBe('STRONG');
   });

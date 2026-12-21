@@ -110,6 +110,50 @@ describe('<GoalsPage> on/off switch', () => {
   });
 });
 
+describe('<GoalsPage> arrange', () => {
+  it('moves goals with the arrows and saves the whole order, closed goals last', async () => {
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { MemoryRouter } = await import('react-router-dom');
+    const { GoalsPage } = await import('@/pages/GoalsPage');
+    const all = [
+      g({ id: 1, name: 'House' }), g({ id: 2, name: 'Car' }), g({ id: 3, name: 'Trip' }),
+      g({ id: 4, name: 'Old laptop', status: 'closed', closedAt: '2026-10-24T00:00:00Z' }),
+    ];
+    const goalsBody = { dataSource: 'indmoney', asOf: null, basis: '', overlappingAssetTypes: [], availableAssetTypes: [], availableHoldings: [], goals: all };
+    const saved: number[][] = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/goals/order' && init?.method === 'PUT') {
+        const { ids } = JSON.parse(String(init.body)) as { ids: number[] };
+        saved.push(ids);
+        goalsBody.goals = ids.map((id) => all.find((x) => x.id === id)!);
+      }
+      return new Response(JSON.stringify(goalsBody), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter><GoalsPage /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: /Arrange/ }));
+    const list = screen.getByRole('list', { name: 'Arrange goals' });
+    const order = () => Array.from(list.querySelectorAll('li')).map((li) => li.textContent?.match(/^(House|Car|Trip)/)?.[1]);
+    expect(order()).toEqual(['House', 'Car', 'Trip']);
+    expect(screen.getByRole('button', { name: 'Move House up' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Trip down' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Add goal' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Move Trip up' }));
+    expect(saved.at(-1)).toEqual([1, 3, 2, 4]);
+    expect(order()).toEqual(['House', 'Trip', 'Car']);
+
+    await user.click(screen.getByRole('button', { name: /Done/ }));
+    const tiles = screen.getByRole('list', { name: 'Goals' });
+    expect(Array.from(tiles.querySelectorAll('li')).map((li) => li.querySelector('button')?.getAttribute('aria-label'))).toEqual(['Open House', 'Open Trip', 'Open Car']);
+  });
+});
+
 describe('<DashboardPage> goals card', () => {
   it('shows only goals that are switched on and not closed', async () => {
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');

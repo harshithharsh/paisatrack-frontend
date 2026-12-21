@@ -18,7 +18,7 @@ export function Tile({ icon, label, children, sub, tone = 'brand', to }: {
   /** Makes the whole tile a link. */
   to?: string;
 }) {
-  const tones = { brand: 'bg-brand-soft text-brand-ink', blue: 'bg-[#e8f1fd] text-[#1d5fb8]', gold: 'bg-warn-soft text-warn-ink', loss: 'bg-loss-soft text-loss-ink' };
+  const tones = { brand: 'bg-brand-soft text-brand-ink', blue: 'bg-[#e8f1fd] text-[#1d5fb8] dark:bg-[#132a4a] dark:text-[#93c5fd]', gold: 'bg-warn-soft text-warn-ink', loss: 'bg-loss-soft text-loss-ink' };
   const body = (
     <>
       <span className={cn('hidden size-8 shrink-0 sm:flex items-center justify-center rounded-lg [&_svg]:size-4', tones[tone])}>{icon}</span>
@@ -55,7 +55,7 @@ export function DashboardTiles({ summary, loading }: { summary?: Summary; loadin
   const hasDebts = !!(summary.liabilities || summary.manualLiabilities);
   return (
     <div className={grid}>
-      <Tile icon={<Wallet />} label="Net worth" sub={summary.netWorth?.assets != null ? `${formatINRCompact(summary.netWorth.assets)} assets − ${formatINRCompact(summary.netWorth.liabilities ?? 0)} owed${summary.accounts ? ` · incl. ${formatINRCompact(summary.accounts.total)} bank & cash` : ''}` : undefined}>
+      <Tile icon={<Wallet />} label="Net worth" sub="Investments − Liabilities">
         {summary.netWorth ? <Money value={summary.netWorth.value} whole /> : <span className="text-sm text-muted">No holdings yet</span>}
       </Tile>
       <Tile icon={<Coins />} label="Investments" tone="blue" sub={`${coverage.withCurrentValue} holdings`} to="/holdings">

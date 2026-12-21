@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* dark: utilities follow the `dark` class on <html> (set from Settings → Appearance), not the device. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * PaisaTrack brand tokens.
  * The brand palette is used as given for fills, bars, icons and badges. The *-ink variants are
@@ -37,6 +40,34 @@
   --color-warn: #f4c95d;        /* gold accent as the attention fill */
   --color-warn-soft: #fef7e1;
   --color-warn-ink: #8a6100;    /* attention text */
+
+  /* Chart grid lines */
+  --color-chart-grid: #eef0f3;
+}
+
+/*
+ * Dark mode: the same roles on a deep navy page. Text colours are lighter steps of each hue so they keep
+ * WCAG AA contrast on the dark surfaces; fills stay the brand colours.
+ */
+.dark {
+  color-scheme: dark;
+  --color-navy: #23324d;
+  --color-background: #0b1220;
+  --color-surface: #111a2c;
+  --color-ink: #e6eaf2;
+  --color-muted: #94a3b8;
+  --color-border: #253247;
+
+  --color-brand-soft: #0e2d26;
+  --color-brand-ink: #34d399;
+  --color-gain-soft: #0e2d26;
+  --color-gain-ink: #34d399;
+  --color-loss-soft: #3a1518;
+  --color-loss-ink: #fca5a5;
+  --color-warn-soft: #3a2e0c;
+  --color-warn-ink: #f4c95d;
+
+  --color-chart-grid: #1e293b;
 }
 
 /*

@@ -1,4 +1,4 @@
-import { Archive, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, Pencil, Plus, RotateCcw, Target, Trash2, Wallet } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, Check, ChevronLeft, ChevronRight, CircleCheck, GripVertical, Pencil, Plus, RotateCcw, Target, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { GoalForm } from '@/components/GoalForm';
 import { GoalMeter, GoalStatusBadge, GOAL_STATUS, paceNote, pctLabel } from '@/components/GoalProgress';
@@ -12,7 +12,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { useCloseGoal, useDeleteGoal, useGoals, useReopenGoal, useSaveGoal, useToggleGoal } from '@/hooks/usePortfolio';
+import { useCloseGoal, useDeleteGoal, useGoals, useReopenGoal, useReorderGoals, useSaveGoal, useToggleGoal } from '@/hooks/usePortfolio';
 import type { GoalProgress, GoalsResponse } from '@/lib/api';
 import { formatDate, formatDateTime, formatINR, formatINRCompact } from '@/lib/format';
 import { playGoalChime, primeSound } from '@/lib/sound';
@@ -21,6 +21,32 @@ import { cn } from '@/lib/utils';
 /** Short money for tiles: ₹92K, ₹1.5L. */
 const short = (n: number) => formatINRCompact(n).replace('.0K', 'K').replace('.0L', 'L').replace('.0Cr', 'Cr');
 const monthYear = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+
+/** Arrange mode: the same tile, kept simple, to drag or move with the arrows. */
+function ArrangeTile({ goal, index, count, onMove, dragging, onDragStart, onDragEnter, onDragEnd }: {
+  goal: GoalProgress; index: number; count: number; onMove: (to: number) => void;
+  dragging: boolean; onDragStart: () => void; onDragEnter: () => void; onDragEnd: () => void;
+}) {
+  return (
+    <li
+      draggable
+      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; onDragStart(); }}
+      onDragEnter={onDragEnter}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => e.preventDefault()}
+      onDragEnd={onDragEnd}
+      className={cn('flex cursor-grab items-center gap-2 rounded-xl border border-dashed border-border bg-surface px-2 py-2.5 active:cursor-grabbing', dragging && 'opacity-40')}
+    >
+      <GripVertical className="size-4 shrink-0 text-muted" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{goal.name}</span>
+        <span className="block truncate text-xs text-muted tabular">{short(goal.targetAmount)} · {monthYear(goal.targetDate)}</span>
+      </span>
+      <IconButton label={`Move ${goal.name} up`} icon={<ArrowUp />} variant="ghost" className="size-7 text-muted" disabled={index === 0} onClick={() => onMove(index - 1)} />
+      <IconButton label={`Move ${goal.name} down`} icon={<ArrowDown />} variant="ghost" className="size-7 text-muted" disabled={index === count - 1} onClick={() => onMove(index + 1)} />
+    </li>
+  );
+}
 
 /** A goal as a tile, like an asset class on Investments: open it with its title; switch, edit and delete in the corner. */
 function GoalTile({ goal, onOpen, onEdit, onDelete }: { goal: GoalProgress; onOpen: () => void; onEdit: () => void; onDelete: () => void }) {
@@ -281,12 +307,36 @@ export function GoalsPage() {
   const [form, setForm] = useState<{ id?: number } | null>(null);
   const [removing, setRemoving] = useState<GoalProgress | null>(null);
   const [showClosed, setShowClosed] = useState(false);
+  const [arranging, setArranging] = useState(false);
+  const [dragId, setDragId] = useState<number | null>(null);
+  /** While dragging: the order on screen, saved once when the goal is dropped. */
+  const [draft, setDraft] = useState<number[] | null>(null);
+  const reorder = useReorderGoals();
 
   if (error) return <LoadError error={error} />;
   if (isLoading || !data) return <Skeleton className="h-72 w-full" />;
 
   const active = data.goals.filter((g) => g.status !== 'closed');
   const closed = data.goals.filter((g) => g.status === 'closed');
+  const save = (ids: number[]) => reorder.mutate([...ids, ...closed.map((g) => g.id)]); // closed goals keep their place, after
+  /** One goal moved to a new place in a list of ids. */
+  const moved = (ids: number[], id: number, to: number) => {
+    const from = ids.indexOf(id);
+    if (from < 0 || to < 0 || to >= ids.length || from === to) return null;
+    const next = [...ids];
+    next.splice(to, 0, ...next.splice(from, 1));
+    return next;
+  };
+  const shown = draft ? draft.map((id) => active.find((g) => g.id === id)!).filter(Boolean) : active;
+  const move = (id: number, to: number) => {
+    const next = moved(active.map((g) => g.id), id, to);
+    if (next) save(next);
+  };
+  const endDrag = () => {
+    if (draft && draft.some((id, i) => id !== active[i]?.id)) save(draft);
+    setDraft(null);
+    setDragId(null);
+  };
   const tracked = active.filter((g) => g.enabled);
   const onTrack = tracked.filter((g) => g.status === 'on_track' || g.status === 'achieved').length;
   const behind = tracked.filter((g) => g.status === 'behind' || g.status === 'past_target_date').length;
@@ -316,12 +366,17 @@ export function GoalsPage() {
             <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border py-3">
               <CardTitle>{showClosed ? `Closed goals (${closed.length})` : 'Goals'}</CardTitle>
               <span className="flex items-center gap-2">
-                {closed.length > 0 && (
+                {!showClosed && active.length > 1 && (
+                  <Button size="sm" variant={arranging ? 'default' : 'ghost'} className="h-7" aria-pressed={arranging} onClick={() => setArranging((v) => !v)}>
+                    {arranging ? <><Check /> Done</> : <><ArrowUpDown /> Arrange</>}
+                  </Button>
+                )}
+                {closed.length > 0 && !arranging && (
                   <Button size="sm" variant="ghost" className="h-7" aria-pressed={showClosed} onClick={() => setShowClosed((v) => !v)}>
                     {showClosed ? 'Show active' : `Closed (${closed.length})`}
                   </Button>
                 )}
-                <IconButton label="Add goal" icon={<Plus />} variant="outline" className="size-8" onClick={() => setForm({})} />
+                {!arranging && <IconButton label="Add goal" icon={<Plus />} variant="outline" className="size-8" onClick={() => setForm({})} />}
               </span>
             </CardHeader>
             <CardContent className="pt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
@@ -333,6 +388,26 @@ export function GoalsPage() {
                   <p className="font-semibold">No goals yet</p>
                   <Button onClick={() => setForm({})}><Plus /> Add a goal</Button>
                 </div>
+              ) : arranging ? (
+                <>
+                  <p className="mb-2 text-xs text-muted">Drag goals, or use the arrows, to put them in the order you want. It's saved as you go.</p>
+                  {reorder.isError && <Alert variant="error" className="mb-2" title="Couldn't save the new order">Your goals are back in their saved order. Try again.</Alert>}
+                  <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Arrange goals">
+                    {shown.map((g, i) => (
+                      <ArrangeTile
+                        key={g.id} goal={g} index={i} count={shown.length} onMove={(to) => move(g.id, to)}
+                        dragging={dragId === g.id}
+                        onDragStart={() => { setDragId(g.id); setDraft(active.map((x) => x.id)); }}
+                        onDragEnter={() => {
+                          if (dragId === null || dragId === g.id || !draft) return;
+                          const next = moved(draft, dragId, i);
+                          if (next) setDraft(next);
+                        }}
+                        onDragEnd={endDrag}
+                      />
+                    ))}
+                  </ul>
+                </>
               ) : (
                 <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Goals">
                   {active.map((g) => (
