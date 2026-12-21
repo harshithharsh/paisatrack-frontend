@@ -348,7 +348,26 @@ export interface AccountRef {
   name: string;
 }
 /** Totals are always in INR; USD is kept alongside for dollar entries and wallets. */
-export type Currency = 'INR' | 'USD';
+/** An ISO currency code: INR, USD, SGD, EUR… (every code the backend knows). */
+export type Currency = string;
+
+export type RecurringDirection = 'out' | 'in';
+export interface RecurringPayment { month: string; date: string; amount: number }
+/** A monthly payment out or in, as it stands in one month. */
+export interface RecurringItem {
+  id: number;
+  direction: RecurringDirection;
+  name: string;
+  amount: number;
+  day: number;
+  dueDate: string;
+  paid: RecurringPayment | null;
+  overdue: boolean;
+  streak: number;
+  count: number;
+  total: number;
+}
+export interface RecurringInput { name: string; amount: number; day: number }
 export interface BudgetTransactionInput {
   date: string;
   /** INR. For a dollar entry the server works it out from foreignAmount × fxRate. */
@@ -630,6 +649,22 @@ export const api = {
     request<BudgetLine>(`/budget/items/${id}`, { method: 'PUT', body: JSON.stringify(line) }),
   deleteBudgetLine: (id: number) => request<null>(`/budget/items/${id}`, { method: 'DELETE' }),
   rewards: () => request<{ programs: RewardProgram[] }>('/rewards'),
+  /** Today's rates: ₹ per one unit of each currency. */
+  fx: () => request<{ usdInr: number | null; rates: Record<string, number>; asOf: string | null; currencies: Currency[] }>('/budget/fx'),
+  /** Default currency: every page shows amounts in it. */
+  displayCurrency: () => request<{ currency: Currency }>('/budget/display'),
+  setDisplayCurrency: (currency: Currency) => request<{ currency: Currency }>('/budget/display', { method: 'PUT', body: JSON.stringify({ currency }) }),
+  /** Budget currency: the Budget page shows amounts in it, and new entries start in it. */
+  budgetCurrency: () => request<{ currency: Currency }>('/budget/currency'),
+  setBudgetCurrency: (currency: Currency) => request<{ currency: Currency }>('/budget/currency', { method: 'PUT', body: JSON.stringify({ currency }) }),
+  recurring: (month: string) => request<{ month: string; items: RecurringItem[] }>(`/recurring?month=${month}`),
+  createRecurring: (r: RecurringInput & { direction: RecurringDirection }) =>
+    request<RecurringItem>('/recurring', { method: 'POST', body: JSON.stringify(r) }),
+  updateRecurring: (id: number, r: RecurringInput) => request<RecurringItem>(`/recurring/${id}`, { method: 'PUT', body: JSON.stringify(r) }),
+  deleteRecurring: (id: number) => request<null>(`/recurring/${id}`, { method: 'DELETE' }),
+  markRecurring: (id: number, month: string, amount?: number) =>
+    request<RecurringItem>(`/recurring/${id}/payments`, { method: 'POST', body: JSON.stringify({ month, amount }) }),
+  unmarkRecurring: (id: number, month: string) => request<RecurringItem>(`/recurring/${id}/payments/${month}`, { method: 'DELETE' }),
   createReward: (p: RewardProgramInput) => request<RewardProgram>('/rewards', { method: 'POST', body: JSON.stringify(p) }),
   updateReward: (id: number, p: RewardProgramInput) => request<RewardProgram>(`/rewards/${id}`, { method: 'PUT', body: JSON.stringify(p) }),
   deleteReward: (id: number) => request<null>(`/rewards/${id}`, { method: 'DELETE' }),

@@ -1,17 +1,47 @@
+import { currencyInfo } from './currencyData';
+import { activeSlot, convertsDisplay, getDisplay } from './display';
+
 export const UNAVAILABLE = 'Unavailable';
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const inrWhole = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
-/** ₹1,23,456.78 (Indian digit grouping). null → "Unavailable". */
+/** An amount in any currency, western grouping: S$1,234.50, €12.00, ¥3,400, AED 99.00. */
+export function formatInCurrency(value: number, code: string, opts: { whole?: boolean; signed?: boolean } = {}): string {
+  const { symbol, decimals } = currencyInfo(code);
+  const places = opts.whole ? 0 : decimals;
+  const body = Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places });
+  const sign = value < 0 ? '-' : opts.signed && value > 0 ? '+' : '';
+  return `${sign}${symbol}${body}`;
+}
+
+/**
+ * A ₹ amount as the app shows it: ₹1,23,456.78 (Indian grouping), or converted at today's rate to your default
+ * currency (or, on the Budget page, your budget currency) from Settings, e.g. S$1,234.50. null → "Unavailable".
+ */
 export function formatINR(value: number | null | undefined, opts: { whole?: boolean; signed?: boolean } = {}): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return UNAVAILABLE;
+  if (convertsDisplay()) {
+    const d = getDisplay(activeSlot());
+    return formatInCurrency(value * d.perInr!, d.currency, opts);
+  }
   const text = (opts.whole ? inrWhole : inr).format(value);
   return opts.signed && value > 0 ? `+${text}` : text;
 }
 
-/** Short form for chart axes: ₹1.2L, ₹3.4Cr. */
+/** Short form for chart axes: ₹1.2L, ₹3.4Cr; in another currency S$12.3K, S$3.40M. */
 export function formatINRCompact(value: number): string {
+  if (convertsDisplay()) {
+    const d = getDisplay(activeSlot());
+    const v = value * d.perInr!;
+    const abs = Math.abs(v);
+    const sign = v < 0 ? '-' : '';
+    const sym = currencyInfo(d.currency).symbol;
+    if (abs >= 1e9) return `${sign}${sym}${(abs / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `${sign}${sym}${(abs / 1e6).toFixed(2)}M`;
+    if (abs >= 1e3) return `${sign}${sym}${(abs / 1e3).toFixed(1)}K`;
+    return `${sign}${sym}${abs.toFixed(0)}`;
+  }
   const abs = Math.abs(value);
   const sign = value < 0 ? '-' : '';
   if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)}Cr`;

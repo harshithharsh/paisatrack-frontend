@@ -6,6 +6,7 @@ import { RefreshButton, STATUS_META } from '@/components/ConnectionStatus';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { AccountsSettings, CurrencySelect, RewardsSettings } from '@/components/settings/MoneySettings';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAuth, useDeleteAccount, useLogOut, useSetName } from '@/hooks/useAuth';
@@ -151,6 +152,7 @@ export function SettingsPage() {
   };
   const name = auth.data?.name ?? '';
   return (
+    <div className="space-y-4">
     <Card className="mx-auto w-full max-w-3xl divide-y divide-border">
       <Row
         label={
@@ -168,6 +170,8 @@ export function SettingsPage() {
         <Button variant="outline" size="sm" onClick={() => logOut.mutate()} disabled={logOut.isPending}><LogOut /> Sign out</Button>
       </Row>
       <Row label="Theme"><ThemeSwitch /></Row>
+      <Row label="Default currency"><CurrencySelect slot="app" /></Row>
+      <Row label="Budget currency"><CurrencySelect slot="budget" /></Row>
       {owner && <IndmoneyRow />}
       <Row label="Your data">
         <a className={link} href="/api/account/export" download><Download /> Download</a>
@@ -181,5 +185,8 @@ export function SettingsPage() {
         </Row>
       )}
     </Card>
+    <AccountsSettings />
+    <RewardsSettings />
+    </div>
   );
 }

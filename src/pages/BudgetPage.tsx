@@ -301,6 +301,7 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
             </Card>
             <CategoryPie
               className="lg:min-h-0"
+              month={month}
               categories={data.categories}
               accounts={data.accounts}
               kind={kind}

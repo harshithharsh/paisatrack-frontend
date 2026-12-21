@@ -8,12 +8,12 @@ const accor: RewardProgram = {
   history: [{ id: 1, date: '2026-11-07', points: 9853, note: 'Starting balance' }],
 };
 
-function renderSection(programs: RewardProgram[] = [accor], managing = false) {
+function renderSection(programs: RewardProgram[] = [accor]) {
   const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
     new Response(JSON.stringify(init?.method === 'POST' ? accor : { programs }), { status: init?.method === 'POST' ? 201 : 200 }));
   vi.stubGlobal('fetch', fetchMock);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={qc}><RewardsSection managing={managing} /></QueryClientProvider>);
+  render(<QueryClientProvider client={qc}><RewardsSection /></QueryClientProvider>);
   return fetchMock;
 }
 
@@ -28,6 +28,18 @@ describe('expiryState', () => {
 });
 
 describe('<RewardsSection>', () => {
+  // Rewards starts closed; these tests look inside it.
+  beforeEach(() => localStorage.setItem('pt.accounts.open', JSON.stringify({ rewards: true })));
+
+  it('starts closed, with its total in view, and opens from its heading', async () => {
+    localStorage.clear();
+    renderSection();
+    expect(await screen.findByText('≈ ₹16,939')).toBeInTheDocument();
+    expect(screen.queryByText('Accor ALL')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Rewards' }));
+    expect(screen.getByText('Accor ALL')).toBeInTheDocument();
+  });
+
   it('shows each program with points, value and expiry, kept out of the totals', async () => {
     renderSection();
     expect(await screen.findByText('Accor ALL')).toBeInTheDocument();
@@ -63,17 +75,9 @@ describe('<RewardsSection>', () => {
     expect(within(form).getByRole('alert')).toHaveTextContent('Accor ALL only has 9,853 points');
   });
 
-  it('adds a new program', async () => {
-    const fetchMock = renderSection([]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add reward program' }));
-    const form = screen.getByRole('form', { name: 'Add reward program' });
-    fireEvent.change(within(form).getByLabelText('Program name'), { target: { value: 'HDFC Regalia points' } });
-    fireEvent.change(within(form).getByLabelText('Points'), { target: { value: '4,800' } });
-    fireEvent.change(within(form).getByLabelText('Worth in rupees'), { target: { value: '1,440' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Add program' }));
-    await waitFor(() => {
-      const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/rewards' && init?.method === 'POST');
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'HDFC Regalia points', points: 4800, value: 1440, expiresOn: null });
-    });
+  it('points to Settings to add a program when there are none', async () => {
+    renderSection([]);
+    expect(await screen.findByText(/Add hotel, airline or card points in Settings/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add reward program' })).not.toBeInTheDocument();
   });
 });

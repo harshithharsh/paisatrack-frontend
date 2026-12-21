@@ -8,6 +8,7 @@ import type { RewardProgram } from '@/lib/api';
 import { fmtAmount, localDate } from '@/lib/budget';
 import { formatDate, formatINR } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { GroupHeading, useGroupOpen } from './AccountsPanel';
 
 const pts = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n);
 const parseNum = (t: string) => {
@@ -134,7 +135,7 @@ function EntryForm({ p, onDone }: { p: RewardProgram; onDone: () => void }) {
   );
 }
 
-function ManageRow({ p }: { p: RewardProgram }) {
+export function ManageRewardRow({ p }: { p: RewardProgram }) {
   const save = useSaveReward();
   const del = useDeleteReward();
   const [name, setName] = useState(p.name);
@@ -161,11 +162,10 @@ function ManageRow({ p }: { p: RewardProgram }) {
   );
 }
 
-function ProgramRow({ p, managing }: { p: RewardProgram; managing: boolean }) {
+function ProgramRow({ p }: { p: RewardProgram }) {
   const [adding, setAdding] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const exp = expiryState(p.expiresOn);
-  if (managing) return <li className="py-1.5"><ManageRow p={p} /></li>;
   return (
     <li className="py-1.5">
       <div className="flex items-center justify-between gap-3">
@@ -210,7 +210,7 @@ function ProgramRow({ p, managing }: { p: RewardProgram; managing: boolean }) {
   );
 }
 
-function AddProgram({ onDone }: { onDone: () => void }) {
+export function AddProgram({ onDone }: { onDone: () => void }) {
   const save = useSaveReward();
   const [name, setName] = useState('');
   const [points, setPoints] = useState('');
@@ -251,26 +251,25 @@ function AddProgram({ onDone }: { onDone: () => void }) {
  * Loyalty and reward points: points, what they're worth and when they expire. Kept apart from your
  * accounts and never counted in Cash & Bank or Net Available, since points aren't spendable money.
  */
-export function RewardsSection({ managing }: { managing: boolean }) {
+export function RewardsSection() {
   const { data } = useRewards();
-  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useGroupOpen('rewards');
   const programs = data?.programs ?? [];
   const total = programs.reduce((a, p) => a + (p.value ?? 0), 0);
   return (
     <section aria-label="Rewards">
-      <div className="mb-0.5 flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 text-[0.6875rem] font-medium uppercase tracking-wide text-muted [&_svg]:size-3.5"><Gift />Rewards</h3>
-        <span className="flex items-center gap-1">
-          {total > 0 && <span className="text-xs text-muted tabular">≈ {formatINR(total, { whole: true })}</span>}
-          <IconButton size="icon" variant="ghost" className="size-7" label="Add reward program" icon={<Plus />} onClick={() => setAdding(true)} />
-        </span>
-      </div>
-      {adding && <AddProgram onDone={() => setAdding(false)} />}
-      {programs.length === 0 && !adding ? (
-        <p className="py-1.5 text-xs text-muted">Hotel, airline or card points you want to keep an eye on.</p>
+      <GroupHeading
+        title="Rewards"
+        icon={<Gift />}
+        open={open}
+        onToggle={() => setOpen(!open)}
+        total={total > 0 ? <>≈ {formatINR(total, { whole: true })}</> : undefined}
+      />
+      {open && (programs.length === 0 ? (
+        <p className="py-1.5 text-xs text-muted">No reward programs yet. Add hotel, airline or card points in Settings.</p>
       ) : (
-        <ul>{programs.map((p) => <ProgramRow key={p.id} p={p} managing={managing} />)}</ul>
-      )}
+        <ul>{programs.map((p) => <ProgramRow key={p.id} p={p} />)}</ul>
+      ))}
     </section>
   );
 }

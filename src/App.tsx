@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthGate } from '@/components/AuthGate';
+import { DisplaySync } from '@/components/DisplaySync';
 import { Layout } from '@/components/Layout';
 import { BudgetPage } from '@/pages/BudgetPage';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -19,6 +20,7 @@ export default function App() {
   return (
     <AuthGate>
     <Layout>
+      <DisplaySync />
       <Routes>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/investments" element={<InvestmentsPage />} />

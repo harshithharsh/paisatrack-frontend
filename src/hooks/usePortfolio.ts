@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type BudgetAccountInput, type BudgetKind, type RewardEntryInput, type RewardProgramInput, type BudgetLineInput, type BudgetTransactionInput, type GoalInput, type GoalsResponse, type ManualInvestmentInput, type ManualLiabilityInput } from '@/lib/api';
+import { api, type BudgetAccountInput, type BudgetKind, type RecurringDirection, type RecurringInput, type RewardEntryInput, type RewardProgramInput, type BudgetLineInput, type BudgetTransactionInput, type GoalInput, type GoalsResponse, type ManualInvestmentInput, type ManualLiabilityInput } from '@/lib/api';
 
 export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: api.summary });
 export const useHoldings = () => useQuery({ queryKey: ['holdings'], queryFn: api.holdings });
@@ -163,6 +163,19 @@ export const useDeleteBudgetCategory = () => useBudgetMutation(api.deleteBudgetC
 
 export const useDeleteBudgetLine = () => useBudgetMutation(api.deleteBudgetLine);
 
+
+export const useRecurring = (month: string) => useQuery({ queryKey: ['recurring', month], queryFn: () => api.recurring(month) });
+const useRecurringMutation = <V,>(fn: (v: V) => Promise<unknown>) => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['recurring'] }) });
+};
+export const useSaveRecurring = () =>
+  useRecurringMutation(({ id, direction, item }: { id?: number; direction: RecurringDirection; item: RecurringInput }) =>
+    id ? api.updateRecurring(id, item) : api.createRecurring({ ...item, direction }));
+export const useDeleteRecurring = () => useRecurringMutation(api.deleteRecurring);
+export const useMarkRecurring = () =>
+  useRecurringMutation(({ id, month, paid }: { id: number; month: string; paid: boolean }) =>
+    paid ? api.markRecurring(id, month) : api.unmarkRecurring(id, month));
 
 export const useRewards = () => useQuery({ queryKey: ['rewards'], queryFn: api.rewards });
 

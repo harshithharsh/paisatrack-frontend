@@ -307,7 +307,7 @@ describe('accounts', () => {
 
   it('lists one account’s or one category’s transactions when you click it', async () => {
     renderPage(budget, 'income');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Account' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }));
     fireEvent.click(screen.getByRole('button', { name: 'Show HDFC Bank transactions' }));
     // The left card switches to Transactions, just HDFC Bank's: the salary and the ₹10,000, not the card's DMart.
     expect(screen.getByRole('tab', { name: 'Transactions' })).toHaveAttribute('aria-selected', 'true');
@@ -320,7 +320,7 @@ describe('accounts', () => {
     expect(screen.getByText('DMart')).toBeInTheDocument();
 
     // An income category from the pie's list.
-    fireEvent.click(screen.getByRole('tab', { name: 'Category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to income by category' }));
     fireEvent.click(screen.getByRole('button', { name: 'Show Income transactions' }));
     expect(screen.getByText(/^1 transaction\b/)).toBeInTheDocument();
     expect(screen.getByText('October salary')).toBeInTheDocument();
@@ -333,13 +333,27 @@ describe('accounts', () => {
 
   it('switches the pie card to your accounts, with INDmoney shown only for reference, and saves a typed balance', async () => {
     const fetchMock = renderPage();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Account' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }));
     expect(screen.getByText('Accounts', { selector: 'h3' })).toBeInTheDocument();
     expect(screen.getByText('Cash & Bank').nextSibling).toHaveTextContent('₹41,500');
     expect(screen.getByText('Net Available').nextSibling).toHaveTextContent('₹35,500');
+    // Bank accounts and cash start open, cash right after the banks; cards, wallets and rewards start closed.
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Bank accounts', 'Cash and other', 'Credit cards', 'Wallets', 'Rewards']);
+    expect(screen.getByLabelText('Balance of Cash')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Balance of Shutterstock')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Amount owed on HDFC Regalia •• 1387')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Wallets' }));
     expect(screen.getAllByText('≈ ₹470')).toHaveLength(2); // the wallet row and the Wallets heading
     expect(screen.getByLabelText('Balance of Shutterstock')).toHaveValue('$5');
-    expect(screen.getByText('Wallets', { selector: 'h3' }).parentElement).toHaveTextContent('Wallets≈ ₹470');
+    expect(screen.getByRole('region', { name: 'Wallets' })).toHaveTextContent(/^Wallets≈ ₹470/);
+    // Each group closes and opens from its heading; its total stays in view.
+    const banks = screen.getByRole('region', { name: 'Bank accounts' });
+    fireEvent.click(within(banks).getByRole('button', { name: 'Bank accounts' }));
+    expect(within(banks).queryByLabelText('Balance of HDFC Bank')).not.toBeInTheDocument();
+    expect(banks).toHaveTextContent('₹41,500');
+    expect(JSON.parse(localStorage.getItem('pt.accounts.open')!)).toEqual({ wallet: true, bank: false });
+    fireEvent.click(within(banks).getByRole('button', { name: 'Bank accounts' }));
+    expect(screen.getByLabelText('Balance of HDFC Bank')).toBeInTheDocument();
     expect(screen.getByLabelText('Balance of HDFC Bank')).toHaveValue('₹41,500');
     // INDmoney's figure shows only where it differs from yours; the rest is in the name's tooltip.
     expect(screen.getByText('INDmoney ₹43,000')).toBeInTheDocument();
@@ -356,18 +370,27 @@ describe('accounts', () => {
     });
   });
 
-  it('adds an account', async () => {
-    const fetchMock = renderPage();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Account' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
-    const form = screen.getByRole('form', { name: 'Add account' });
-    fireEvent.change(within(form).getByLabelText('New account name'), { target: { value: 'Kotak salary' } });
-    fireEvent.change(within(form).getByLabelText('New account balance'), { target: { value: '1,25,000' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Add account' }));
-    await waitFor(() => {
-      const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/budget/accounts' && init?.method === 'POST');
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ kind: 'bank', name: 'Kotak salary', balance: 125000, currency: 'INR' });
-    });
+  it('switches the pie between income and expenses, and goes to accounts and back', async () => {
+    renderPage(budget, 'income');
+    expect(await screen.findByText('Income by category')).toBeInTheDocument();
+    const kinds = screen.getByRole('radiogroup', { name: 'Income or expenses' });
+    expect(within(kinds).getByRole('radio', { name: 'Income' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('tab', { name: 'Received' })).toBeInTheDocument();
+    fireEvent.click(within(kinds).getByRole('radio', { name: 'Expenses' }));
+    expect(screen.getByText('Expenses by category')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Spent' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Accounts' }));
+    expect(screen.getByText('Cash & Bank')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Income or expenses' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to expenses by category' }));
+    expect(screen.getByText('Expenses by category')).toBeInTheDocument();
+  });
+
+  it('has no add or edit controls for accounts: those are in Settings', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }));
+    expect(screen.queryByRole('button', { name: 'Add account' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename or remove accounts' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
   });
 });
-
