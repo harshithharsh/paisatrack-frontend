@@ -368,6 +368,26 @@ export interface RecurringItem {
   total: number;
 }
 export interface RecurringInput { name: string; amount: number; day: number }
+
+export type StrengthBand = 'strong' | 'good' | 'fair' | 'weak';
+export interface StrengthPart {
+  key: 'savings' | 'cushion' | 'debt' | 'cards' | 'bills' | 'growth' | 'goals';
+  label: string;
+  weight: number;
+  points: number | null;
+  share: number | null;
+  value: string;
+  note: string;
+}
+/** PaisaTrack's 0–100 Strength Score, its seven parts, and last month's score. */
+export interface Strength {
+  score: number | null;
+  band: StrengthBand | null;
+  parts: StrengthPart[];
+  month: string;
+  previous: number | null;
+  previousMonth: string;
+}
 export interface BudgetTransactionInput {
   date: string;
   /** INR. For a dollar entry the server works it out from foreignAmount × fxRate. */
@@ -657,6 +677,7 @@ export const api = {
   /** Budget currency: the Budget page shows amounts in it, and new entries start in it. */
   budgetCurrency: () => request<{ currency: Currency }>('/budget/currency'),
   setBudgetCurrency: (currency: Currency) => request<{ currency: Currency }>('/budget/currency', { method: 'PUT', body: JSON.stringify({ currency }) }),
+  strength: () => request<Strength>('/strength'),
   recurring: (month: string) => request<{ month: string; items: RecurringItem[] }>(`/recurring?month=${month}`),
   createRecurring: (r: RecurringInput & { direction: RecurringDirection }) =>
     request<RecurringItem>('/recurring', { method: 'POST', body: JSON.stringify(r) }),

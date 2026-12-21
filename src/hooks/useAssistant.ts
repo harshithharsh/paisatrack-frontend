@@ -31,6 +31,11 @@ export function useGeminiModels(enabled: boolean) {
 }
 
 /** The last AI brief written for the dashboard (null until one is asked for). */
+/** The Strength Score; worked out again whenever it is fetched. */
+export function useStrength() {
+  return useQuery({ queryKey: ['strength'], queryFn: api.strength, staleTime: 5 * 60_000 });
+}
+
 export function useBrief() {
   return useQuery({ queryKey: ['assistant-brief'], queryFn: api.brief, staleTime: 5 * 60_000 });
 }

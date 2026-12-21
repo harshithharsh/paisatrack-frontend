@@ -32,14 +32,14 @@ export function Dialog({ title, onClose, children, className }: { title: string;
   }, []);
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-navy/40 p-4 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-navy/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={cn('w-full max-w-xl rounded-xl border border-border bg-surface shadow-xl focus:outline-none', className)}
+        className={cn('w-full max-w-xl rounded-xl border border-border bg-surface shadow-xl focus:outline-none sm:my-auto', className)}
       >
         <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
           <h2 id={titleId} className="text-sm font-semibold">{title}</h2>
