@@ -386,11 +386,11 @@ describe('accounts', () => {
     expect(screen.getByText('Expenses by category')).toBeInTheDocument();
   });
 
-  it('has no add or edit controls for accounts: those are in Settings', async () => {
+  it('has no add or edit controls for accounts', async () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }));
     expect(screen.queryByRole('button', { name: 'Add account' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rename or remove accounts' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
   });
 });

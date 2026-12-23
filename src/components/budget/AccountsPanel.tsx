@@ -1,5 +1,4 @@
 import { ChevronDown, CreditCard, Landmark, Pencil, Trash2, Wallet, WalletCards } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -307,9 +306,6 @@ export function AccountsPanel({ accounts, onPick }: { accounts: BudgetAccount[];
       {cards.length > 0 && <Group id="credit_card" title="Credit cards" icon={<CreditCard />} total={sumOf(cards)}>{cards.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} onPick={onPick} />)}</Group>}
       {wallets.length > 0 && <Group id="wallet" title="Wallets" icon={<WalletCards />} total={t.wallets > 0 ? <>≈ {formatINR(t.wallets, { whole: true })}</> : undefined}>{wallets.map((a) => <AccountRow key={`${a.kind}:${a.name}`} a={a} onPick={onPick} />)}</Group>}
       <RewardsSection />
-      <p className="text-xs text-muted">
-        Add, rename or remove accounts and reward programs in <Link to="/settings" className="font-medium text-brand-ink underline">Settings</Link>.
-      </p>
     </div>
   );
 }
