@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type BudgetAccountInput, type BudgetKind, type RecurringDirection, type RecurringInput, type RewardEntryInput, type RewardProgramInput, type BudgetLineInput, type BudgetTransactionInput, type GoalInput, type GoalsResponse, type ManualInvestmentInput, type ManualLiabilityInput } from '@/lib/api';
+import { api, type BudgetAccountInput, type BudgetKind, type RecurringDirection, type RecurringInput, type RewardEntryInput, type RewardProgramInput, type BudgetLineInput, type BudgetTransactionInput, type BudgetTransferInput, type GoalInput, type GoalsResponse, type ManualInvestmentInput, type ManualLiabilityInput } from '@/lib/api';
 
 export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: api.summary });
 export const useHoldings = () => useQuery({ queryKey: ['holdings'], queryFn: api.holdings });
@@ -144,6 +144,12 @@ export const useSaveTransaction = () =>
     id ? api.updateBudgetTransaction(id, txn) : api.createBudgetTransaction(txn));
 
 export const useDeleteTransaction = () => useBudgetMutation(api.deleteBudgetTransaction);
+
+export const useSaveTransfer = () =>
+  useBudgetMutation(({ id, transfer }: { id?: number; transfer: BudgetTransferInput }) =>
+    id ? api.updateBudgetTransfer(id, transfer) : api.createBudgetTransfer(transfer));
+
+export const useDeleteTransfer = () => useBudgetMutation(api.deleteBudgetTransfer);
 
 export const useSaveBudgetAccount = () =>
   useBudgetMutation(({ id, account }: { id?: number; account: BudgetAccountInput }) =>

@@ -8,6 +8,28 @@ import { cn } from '@/lib/utils';
 
 const OTHER = '__other__';
 
+export type EntryType = BudgetKind | 'transfer';
+
+/** Income / Expense / Transfer: what a new entry is. An entry being edited can't change between a transaction and a transfer. */
+export function EntryTypeToggle({ value, onChange, withTransfer }: { value: EntryType; onChange: (t: EntryType) => void; withTransfer: boolean }) {
+  const types: EntryType[] = withTransfer ? ['income', 'expense', 'transfer'] : ['income', 'expense'];
+  return (
+    <div className="flex w-fit overflow-hidden rounded-lg border border-border" role="group" aria-label="Type">
+      {types.map((k) => (
+        <button
+          key={k}
+          type="button"
+          aria-pressed={value === k}
+          onClick={() => onChange(k)}
+          className={cn('h-8 px-3 text-xs transition-colors', value === k ? 'bg-brand-soft font-medium text-brand-ink' : 'text-muted hover:bg-background')}
+        >
+          {k === 'expense' ? 'Expense' : k === 'income' ? 'Income' : 'Transfer'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A date inside `month`: today when the month is the current one, else its first day. */
 function defaultDate(month: string) {
   const today = localDate();
@@ -15,7 +37,7 @@ function defaultDate(month: string) {
 }
 
 /** Add or edit one transaction: what it was for (category and line), when, how much, and from which account. */
-export function TransactionForm({ categories, accounts, month, initial, presetCategoryId, usdInr = null, onDone }: {
+export function TransactionForm({ categories, accounts, month, initial, presetCategoryId, presetKind, onTransfer, usdInr = null, onDone }: {
   categories: BudgetCategoryView[];
   /** Today's USD → INR, to pre-fill the rate for a dollar entry. */
   usdInr?: number | null;
@@ -23,12 +45,16 @@ export function TransactionForm({ categories, accounts, month, initial, presetCa
   month: string;
   initial?: BudgetTransaction;
   presetCategoryId?: number;
+  /** Income or expense to start a new entry as (coming back from Transfer). */
+  presetKind?: BudgetKind;
+  /** Switches a new entry to a transfer between your own accounts. */
+  onTransfer?: () => void;
   onDone: () => void;
 }) {
   const save = useSaveTransaction();
   const del = useDeleteTransaction();
   const startCat = categories.find((c) => c.id === (initial?.categoryId ?? presetCategoryId));
-  const [kind, setKind] = useState<BudgetKind>(startCat?.kind ?? 'expense');
+  const [kind, setKind] = useState<BudgetKind>(startCat?.kind ?? presetKind ?? 'expense');
   const [categoryId, setCategoryId] = useState<number | ''>(startCat?.id ?? '');
   const [itemId, setItemId] = useState<number | ''>(initial?.itemId ?? '');
   const [date, setDate] = useState(initial?.date ?? defaultDate(month));
@@ -98,25 +124,18 @@ export function TransactionForm({ categories, accounts, month, initial, presetCa
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4" aria-label={initial ? 'Edit transaction' : 'Add transaction'}>
-      <div className="flex w-fit overflow-hidden rounded-lg border border-border" role="group" aria-label="Type">
-        {(['income', 'expense'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={kind === k}
-            onClick={() => {
-              setKind(k);
-              if (cat?.kind !== k) {
-                setCategoryId('');
-                setItemId('');
-              }
-            }}
-            className={cn('h-8 px-3 text-xs transition-colors', kind === k ? 'bg-brand-soft font-medium text-brand-ink' : 'text-muted hover:bg-background')}
-          >
-            {k === 'expense' ? 'Expense' : 'Income'}
-          </button>
-        ))}
-      </div>
+      <EntryTypeToggle
+        value={kind}
+        withTransfer={!initial && !!onTransfer}
+        onChange={(k) => {
+          if (k === 'transfer') return onTransfer?.();
+          setKind(k);
+          if (cat?.kind !== k) {
+            setCategoryId('');
+            setItemId('');
+          }
+        }}
+      />
 
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
         <div>

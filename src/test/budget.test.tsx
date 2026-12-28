@@ -297,6 +297,72 @@ describe('<CategoryPie>', () => {
   });
 });
 
+describe('transfers', () => {
+  const withTransfer = { ...budget, transfers: [
+    { id: 7, date: '2026-10-25', amount: 6000, from: { kind: 'bank', name: 'HDFC Bank' }, to: { kind: 'credit_card', name: 'HDFC Regalia •• 1387' }, note: 'Card bill', createdAt: '' },
+  ] } as BudgetResponse;
+
+  it('adds a transfer between two of your accounts from Add transaction', async () => {
+    const fetchMock = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    fireEvent.click(within(screen.getByRole('form', { name: 'Add transaction' })).getByRole('button', { name: 'Transfer' }));
+    const form = screen.getByRole('form', { name: 'Add transfer' });
+    expect(screen.getByRole('dialog', { name: 'Add transfer' })).toBeInTheDocument();
+    // With one card, paying it is the likely transfer: it starts as "To", and its dues can fill the amount.
+    expect(within(form).getByLabelText('To')).toHaveValue('credit_card:HDFC Regalia •• 1387');
+    fireEvent.click(within(form).getByRole('button', { name: 'Pay in full' }));
+    expect(within(form).getByLabelText('Amount (₹)')).toHaveValue('6,000');
+
+    // Same account twice is refused.
+    fireEvent.change(within(form).getByLabelText('From'), { target: { value: 'credit_card:HDFC Regalia •• 1387' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add transfer' }));
+    expect(within(form).getByText('Pick two different accounts')).toBeInTheDocument();
+
+    fireEvent.change(within(form).getByLabelText('From'), { target: { value: 'bank:HDFC Bank' } });
+    fireEvent.change(within(form).getByLabelText(/^Note/), { target: { value: 'October bill' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add transfer' }));
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/budget/transfers' && init?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
+        amount: 6000, from: { kind: 'bank', name: 'HDFC Bank' }, to: { kind: 'credit_card', name: 'HDFC Regalia •• 1387' }, note: 'October bill',
+      });
+    });
+  });
+
+  it('switches back to an expense or income', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Transfer' }));
+    fireEvent.click(within(screen.getByRole('form', { name: 'Add transfer' })).getByRole('button', { name: 'Income' }));
+    const form = screen.getByRole('form', { name: 'Add transaction' });
+    expect(within(form).getByRole('button', { name: 'Income' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('lists transfers with all transactions and under either account, not in money in or out, and edits them', async () => {
+    const fetchMock = renderPage(withTransfer, 'income');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Transactions' }));
+    const row = screen.getByRole('button', { name: 'Edit transfer from HDFC Bank to HDFC Regalia •• 1387, ₹6,000.00' });
+    expect(row).toHaveTextContent('Card bill');
+
+    // Under the bank account: there too. Under a category: not.
+    fireEvent.click(screen.getByRole('button', { name: 'Accounts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show HDFC Bank transactions' }));
+    expect(screen.getByRole('button', { name: /^Edit transfer from HDFC Bank/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all transactions, not just HDFC Bank' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Edit transfer from HDFC Bank/ }));
+    const form = screen.getByRole('form', { name: 'Edit transfer' });
+    // An existing transfer can't turn into a transaction.
+    expect(within(form).queryByRole('button', { name: 'Expense' })).not.toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText('Amount (₹)'), { target: { value: '5,500' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/budget/transfers/7' && init?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ amount: 5500, note: 'Card bill' });
+    });
+  });
+});
+
 describe('accounts', () => {
   it('reads typed balances and adds up real money, card dues and net', async () => {
     const { parseBalance, realMoney } = await import('@/components/budget/AccountsPanel');

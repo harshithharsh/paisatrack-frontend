@@ -4,6 +4,7 @@ import { AddCategory, CategoryRow } from '@/components/budget/CategoryBudget';
 import { CategoryPie } from '@/components/budget/CategoryPie';
 import { TransactionForm } from '@/components/budget/TransactionForm';
 import { TransactionList } from '@/components/budget/TransactionList';
+import { TransferForm } from '@/components/budget/TransferForm';
 import { Money } from '@/components/Money';
 import { LoadError, Unavailable } from '@/components/states';
 import { Alert } from '@/components/ui/alert';
@@ -13,7 +14,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBudget } from '@/hooks/usePortfolio';
-import type { AccountRef, BudgetKind, BudgetResponse, BudgetTransaction } from '@/lib/api';
+import type { AccountRef, BudgetKind, BudgetResponse, BudgetTransaction, BudgetTransfer } from '@/lib/api';
 import { formatINR } from '@/lib/format';
 import { monthLabel, monthProgress, shiftMonth, standing, thisMonth } from '@/lib/budget';
 import { cn } from '@/lib/utils';
@@ -86,7 +87,11 @@ function OverallBar({ kind, planned, actual, today }: { kind: BudgetKind; planne
   );
 }
 
-type FormState = { mode: 'add'; categoryId?: number } | { mode: 'edit'; txn: BudgetTransaction } | null;
+type FormState =
+  | { mode: 'add'; categoryId?: number; kind?: BudgetKind }
+  | { mode: 'edit'; txn: BudgetTransaction }
+  | { mode: 'transfer'; transfer?: BudgetTransfer }
+  | null;
 
 /** Opens on Income; `initialKind` lets tests start elsewhere. */
 /** What the Transactions list is narrowed to: one account, or one category. */
@@ -129,6 +134,10 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
     : filter.by === 'account' ? data.transactions.filter((t) => sameAccount(t.account, filter.account))
     : filter.by === 'kind' ? data.transactions.filter((t) => kindOf.get(t.categoryId) === filter.kind)
     : data.transactions.filter((t) => t.categoryId === filter.id);
+  // Transfers are neither income nor spending: they show with all transactions, or under an account they touch.
+  const listedTransfers = !data ? [] : !filter ? data.transfers ?? []
+    : filter.by === 'account' ? (data.transfers ?? []).filter((t) => sameAccount(t.from, filter.account) || sameAccount(t.to, filter.account))
+    : [];
   const flow = listed.reduce((f, t) => (kindOf.get(t.categoryId) === 'income' ? { ...f, in: f.in + t.amount } : { ...f, out: f.out + t.amount }), { in: 0, out: 0 });
   const filterName = !filter ? null : filter.by === 'account' ? filter.account.name : filter.by === 'kind' ? (filter.kind === 'income' ? 'All income' : 'All expenses') : filter.name;
 
@@ -188,7 +197,20 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
         <>
 
           {form && (
-            <Dialog title={form.mode === 'edit' ? 'Edit transaction' : 'Add transaction'} onClose={() => setForm(null)}>
+            <Dialog
+              title={form.mode === 'edit' ? 'Edit transaction' : form.mode === 'transfer' ? (form.transfer ? 'Edit transfer' : 'Add transfer') : 'Add transaction'}
+              onClose={() => setForm(null)}
+            >
+              {form.mode === 'transfer' ? (
+                <TransferForm
+                  key={form.transfer ? `transfer-${form.transfer.id}` : 'new-transfer'}
+                  accounts={data.accounts}
+                  month={month}
+                  initial={form.transfer}
+                  onKind={(k) => setForm({ mode: 'add', kind: k })}
+                  onDone={() => setForm(null)}
+                />
+              ) : (
               <TransactionForm
                 key={form.mode === 'edit' ? form.txn.id : `new-${form.categoryId ?? ''}`}
                 categories={data.categories}
@@ -196,9 +218,12 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
                 month={month}
                 initial={form.mode === 'edit' ? form.txn : undefined}
                 presetCategoryId={form.mode === 'add' ? form.categoryId : undefined}
+                presetKind={form.mode === 'add' ? form.kind : undefined}
+                onTransfer={() => setForm({ mode: 'transfer' })}
                 usdInr={data.fx.usdInr}
                 onDone={() => setForm(null)}
               />
+              )}
             </Dialog>
           )}
 
@@ -281,10 +306,12 @@ export function BudgetPage({ initialKind = 'income' }: { initialKind?: BudgetKin
                     {editing && <AddCategory key={kind} defaultKind={kind} />}
                     </div>
                   </>
-                ) : listed.length ? (
+                ) : listed.length || listedTransfers.length ? (
                   <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                     <TransactionList
                       transactions={listed}
+                      transfers={listedTransfers}
+                      onEditTransfer={(transfer) => openForm({ mode: 'transfer', transfer })}
                       categories={data.categories}
                       showCategory={filter?.by !== 'category'}
                       onEdit={(txn) => openForm({ mode: 'edit', txn })}

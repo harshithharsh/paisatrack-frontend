@@ -405,6 +405,19 @@ export interface BudgetTransaction extends BudgetTransactionInput {
   id: number;
   createdAt: string;
 }
+/** Money moved between two of your own accounts (a card bill paid from savings). Not income or spending. */
+export interface BudgetTransferInput {
+  date: string;
+  /** INR */
+  amount: number;
+  from: AccountRef;
+  to: AccountRef;
+  note: string | null;
+}
+export interface BudgetTransfer extends BudgetTransferInput {
+  id: number;
+  createdAt: string;
+}
 export interface BudgetAccount extends AccountRef {
   /** null for an account that only appears on transactions (not in your list). */
   id: number | null;
@@ -443,6 +456,8 @@ export interface BudgetResponse {
   hasPlan: boolean;
   categories: BudgetCategoryView[];
   transactions: BudgetTransaction[];
+  /** Transfers dated in this month. */
+  transfers?: BudgetTransfer[];
   totals: {
     plannedIncome: number;
     plannedExpense: number;
@@ -657,6 +672,11 @@ export const api = {
   updateBudgetTransaction: (id: number, t: BudgetTransactionInput) =>
     request<BudgetTransaction>(`/budget/transactions/${id}`, { method: 'PUT', body: JSON.stringify(t) }),
   deleteBudgetTransaction: (id: number) => request<null>(`/budget/transactions/${id}`, { method: 'DELETE' }),
+  createBudgetTransfer: (t: BudgetTransferInput) =>
+    request<BudgetTransfer>('/budget/transfers', { method: 'POST', body: JSON.stringify(t) }),
+  updateBudgetTransfer: (id: number, t: BudgetTransferInput) =>
+    request<BudgetTransfer>(`/budget/transfers/${id}`, { method: 'PUT', body: JSON.stringify(t) }),
+  deleteBudgetTransfer: (id: number) => request<null>(`/budget/transfers/${id}`, { method: 'DELETE' }),
   createBudgetCategory: (c: { name: string; kind: BudgetKind }) =>
     request<BudgetCategoryView>('/budget/categories', { method: 'POST', body: JSON.stringify(c) }),
   updateBudgetCategory: (id: number, c: { name: string; kind: BudgetKind }) =>
