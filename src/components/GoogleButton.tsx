@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { apiUrl } from '@/lib/api';
 import { useAuth, useGoogleSignIn } from '@/hooks/useAuth';
 
 /** Google Identity Services, loaded once from Google when a sign-in screen first needs it. */
@@ -99,7 +100,7 @@ export function GoogleSignIn({ inviteCode, signUp, needsConsent }: {
       {!needsConsent && (
         <p className="text-center text-xs text-muted">
           New here? Continuing with Google creates an account; by doing so you agree to the{' '}
-          <a href="/api/legal/privacy" target="_blank" rel="noreferrer" className="font-medium text-brand-ink underline">Privacy Policy</a>.
+          <a href={apiUrl('/legal/privacy')} target="_blank" rel="noreferrer" className="font-medium text-brand-ink underline">Privacy Policy</a>.
         </p>
       )}
     </div>

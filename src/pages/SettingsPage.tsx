@@ -11,7 +11,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAuth, useDeleteAccount, useLogOut, useSetName } from '@/hooks/useAuth';
 import { useConnection } from '@/hooks/usePortfolio';
-import { api } from '@/lib/api';
+import { api, apiUrl } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -174,9 +174,9 @@ export function SettingsPage() {
       <Row label="Budget currency"><CurrencySelect slot="budget" /></Row>
       {owner && <IndmoneyRow />}
       <Row label="Your data">
-        <a className={link} href="/api/account/export" download><Download /> Download</a>
-        <a className={link} href="/api/legal/privacy" target="_blank" rel="noreferrer"><FileText /> Privacy</a>
-        <a className={link} href="/api/legal/support" target="_blank" rel="noreferrer"><LifeBuoy /> Help</a>
+        <a className={link} href={apiUrl('/account/export')} download><Download /> Download</a>
+        <a className={link} href={apiUrl('/legal/privacy')} target="_blank" rel="noreferrer"><FileText /> Privacy</a>
+        <a className={link} href={apiUrl('/legal/support')} target="_blank" rel="noreferrer"><LifeBuoy /> Help</a>
       </Row>
       {!owner && auth.data && (
         <Row label={<span className="text-loss-ink">Delete account</span>}>

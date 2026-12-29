@@ -543,12 +543,24 @@ export interface AuthState {
   googleEnabled?: boolean;
 }
 
+/**
+ * Where the API lives. Unset (local development, or the API served on the same address) → the relative /api path.
+ * Set VITE_API_BASE_URL (e.g. https://api.example.com) when the API is on its own address; it's built into the bundle.
+ */
+export const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').trim().replace(/\/+$/, '');
+
+/** The full address of an API path, for fetches and for plain links (privacy policy, data export). */
+export function apiUrl(path: string): string {
+  return `${API_BASE}/api${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 async function request<T>(path: string, init?: RequestInit & { allowErrorBody?: boolean }): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { headers: { 'Content-Type': 'application/json' }, ...init });
+    // credentials: 'include' sends the session cookie when the API is on another address (same-site subdomain).
+    res = await fetch(apiUrl(path), { headers: { 'Content-Type': 'application/json' }, credentials: 'include', ...init });
   } catch {
-    throw new ApiError('Cannot reach the backend API. Is it running on port 4000?', 0);
+    throw new ApiError(API_BASE ? `Cannot reach the backend API at ${API_BASE}.` : 'Cannot reach the backend API. Is it running on port 4000?', 0);
   }
   const body = await res.json().catch(() => null);
   // The session ended (or a login was created elsewhere): tell the app so it shows the login screen.

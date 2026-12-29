@@ -5,12 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { AUTH_KEY, useAuth, useCreateLogin, useLogIn, useSignUp } from '@/hooks/useAuth';
-import { SIGNED_OUT_EVENT, type AuthState } from '@/lib/api';
+import { SIGNED_OUT_EVENT, type AuthState, apiUrl } from '@/lib/api';
 import { GoogleSignIn } from './GoogleButton';
 import { LogoMark, Tagline, Wordmark } from './Logo';
 
 const field = 'block space-y-1 text-sm font-medium';
-const privacyLink = <a href="/api/legal/privacy" target="_blank" rel="noreferrer" className="font-medium text-brand-ink underline">Privacy Policy</a>;
+const privacyLink = <a href={apiUrl('/legal/privacy')} target="_blank" rel="noreferrer" className="font-medium text-brand-ink underline">Privacy Policy</a>;
 
 function Shell({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
