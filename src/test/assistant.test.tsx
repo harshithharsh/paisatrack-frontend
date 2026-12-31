@@ -33,14 +33,19 @@ beforeEach(() => localStorage.clear());
 describe('<SettingsPage>', () => {
   const me = (isOwner: boolean) => ({ name: 'Asha', email: 'asha@example.com', isOwner });
 
-  it('shows your account, theme and data; no Rupa, AI keys, Upstox or INDmoney for other users', async () => {
-    serve((url) => (url.includes('/auth') ? { body: me(false) } : { status: 404, body: {} }));
+  it('shows your account, theme, data and your own INDmoney connection; no Rupa, AI keys or Upstox for other users', async () => {
+    const connection = { provider: 'INDmoney MCP', dataSource: 'indmoney', mode: 'live', serverUrl: 'https://mcp.indmoney.com/mcp', authMethod: 'oauth',
+      scopes: ['portfolio:read'], status: 'authorization_required', authorized: false, syncInProgress: false, missingConfig: [], lastSync: null,
+      lastSuccessfulSyncAt: null, tools: [] };
+    serve((url) => (url.includes('/auth') ? { body: me(false) } : url.includes('/connections/indmoney') ? { body: connection } : { status: 404, body: {} }));
     renderWith(<SettingsPage />, '/settings');
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Theme')).toBeInTheDocument();
     expect(screen.getByText('Your data')).toBeInTheDocument();
     expect(screen.getByText('Delete account')).toBeInTheDocument();
-    expect(screen.queryByText('INDmoney')).not.toBeInTheDocument();
+    // Everyone connects their own INDmoney account.
+    expect(screen.getByText('INDmoney')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Connect/ })).toBeInTheDocument();
     expect(screen.queryByText(/Rupa|API key|Upstox/)).not.toBeInTheDocument();
   });
 

@@ -55,7 +55,7 @@ function ThemeSwitch() {
   );
 }
 
-/** INDmoney on the owner's account: its status, and the buttons to connect or refresh. */
+/** Your own INDmoney account: its status, and the buttons to connect, refresh or disconnect. Everyone has one. */
 function IndmoneyRow() {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -137,7 +137,7 @@ function NameField({ name }: { name: string }) {
   );
 }
 
-/** Settings: account, theme, INDmoney (owner only), your data. */
+/** Settings: account, theme, your INDmoney connection, your data. */
 export function SettingsPage() {
   const auth = useAuth();
   const logOut = useLogOut();
@@ -172,7 +172,7 @@ export function SettingsPage() {
       <Row label="Theme"><ThemeSwitch /></Row>
       <Row label="Default currency"><CurrencySelect slot="app" /></Row>
       <Row label="Budget currency"><CurrencySelect slot="budget" /></Row>
-      {owner && <IndmoneyRow />}
+      <IndmoneyRow />
       <Row label="Your data">
         <a className={link} href={apiUrl('/account/export')} download><Download /> Download</a>
         <a className={link} href={apiUrl('/legal/privacy')} target="_blank" rel="noreferrer"><FileText /> Privacy</a>
