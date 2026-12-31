@@ -1,0 +1,19 @@
+# PaisaTrack is a single-page app: every page (/settings, /investments, /connections?auth=...) is drawn by
+# index.html in the browser. Real files (scripts, images) are served as they are; any other address gets index.html,
+# so reloading a page, opening a link, or coming back from the INDmoney sign-in works. Read by Apache and LiteSpeed
+# (Hostinger); nginx ignores this file and needs `try_files $uri /index.html;` instead.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  RewriteRule ^index\.html$ - [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule . /index.html [L]
+</IfModule>
+
+# index.html must never be cached, so a new deploy shows up on the next reload; the hashed files in /assets can be.
+<IfModule mod_headers.c>
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
