@@ -41,6 +41,12 @@ describe('login', () => {
 
     await user.type(screen.getByLabelText('Your name'), 'Harshith');
     await user.type(screen.getByLabelText('Password'), 'right-test-phrase');
+    await user.type(screen.getByLabelText('Password again'), 'right-test-phrase');
+    // The admin account needs an email too.
+    await user.click(screen.getByRole('button', { name: 'Create login' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid email address');
+    await user.type(screen.getByLabelText('Email'), 'owner@example.com');
+    await user.clear(screen.getByLabelText('Password again'));
     await user.type(screen.getByLabelText('Password again'), 'different');
     await user.click(screen.getByRole('button', { name: 'Create login' }));
     expect(screen.getByRole('alert')).toHaveTextContent('don’t match');
@@ -50,7 +56,7 @@ describe('login', () => {
     await user.click(screen.getByRole('button', { name: 'Create login' }));
     expect(await screen.findByText('the app')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Account: Harshith' })).toBeInTheDocument();
-    expect(calls.find((c) => c.url.endsWith('/auth/setup'))?.body).toEqual({ name: 'Harshith', password: 'right-test-phrase', consent: true });
+    expect(calls.find((c) => c.url.endsWith('/auth/setup'))?.body).toEqual({ name: 'Harshith', email: 'owner@example.com', password: 'right-test-phrase', consent: true });
   });
 
   it('shows the login screen when signed out, rejects a wrong password, and logs out from the menu', async () => {

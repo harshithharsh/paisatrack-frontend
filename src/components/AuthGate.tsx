@@ -53,22 +53,27 @@ function PasswordInput({ value, onChange, autoComplete, label }: { value: string
 function CreateLogin() {
   const create = useCreateLogin();
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(null);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return setError('Enter your name');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError('Enter a valid email address');
     if (password.length < 8) return setError('Use at least 8 characters for the password');
     if (password !== again) return setError('The two passwords don’t match');
     setError(null);
-    create.mutate({ name: name.trim(), password });
+    create.mutate({ name: name.trim(), email: email.trim(), password });
   };
   return (
     <Shell title="Create your login" hint="PaisaTrack holds your finances. Choose a password so only you can open it on this computer.">
       <form onSubmit={submit} noValidate className="space-y-3">
         <label className={field}>Your name
           <Input className="w-full font-normal" value={name} maxLength={40} autoComplete="name" placeholder="e.g. Harshith" onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className={field}>Email
+          <Input className="w-full font-normal" type="email" value={email} maxLength={254} autoComplete="email" placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
         </label>
         <PasswordInput label="Password" value={password} onChange={setPassword} autoComplete="new-password" />
         <PasswordInput label="Password again" value={again} onChange={setAgain} autoComplete="new-password" />

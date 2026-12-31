@@ -618,7 +618,7 @@ export interface CashFlowMonth {
 export const api = {
   auth: () => request<AuthState>('/auth/me'),
   // Creating the login also records that the person agreed to the privacy policy (shown on the form).
-  createLogin: (name: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, password, consent: true }) }),
+  createLogin: (name: string, email: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, email, password, consent: true }) }),
   /** The email is sent only when typed: an owner account made before emails logs in with the password alone. */
   logIn: (password: string, email = '') =>
     request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify(email.trim() ? { email: email.trim(), password } : { password }) }),
