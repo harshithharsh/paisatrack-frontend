@@ -100,6 +100,13 @@ describe('line trend', () => {
 });
 
 describe('<BudgetPage>', () => {
+  // The page opens on this month, and its charts run up to it: keep "today" in the sample data's month.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-24T10:00:00+05:30'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('shows each category as a bar, flags overspending, and each row has its own + button', async () => {
     renderPage();
     const bar = await screen.findByRole('progressbar', { name: 'Daily Living against plan' });

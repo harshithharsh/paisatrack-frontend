@@ -17,6 +17,23 @@ export interface Holding {
   dayChange?: number | null;
   /** 'manual' for investments added by hand in this app. */
   source?: 'indmoney' | 'manual' | 'upstox';
+  /** Hand-added fixed deposits: the terms and the figures worked out from them. */
+  deposit?: DepositInfo;
+}
+
+/** Fixed deposit terms: start (optional), maturity date (YYYY-MM-DD) and interest rate, % a year. */
+export interface DepositTerms {
+  startDate: string | null;
+  maturityDate: string;
+  interestRate: number;
+}
+export interface DepositInfo extends DepositTerms {
+  termDays: number | null;
+  /** 0 or less once it has matured. */
+  daysToMaturity: number;
+  /** Estimated amount at maturity; null without the invested amount or start date. */
+  maturityValue: number | null;
+  valueToday: number | null;
 }
 
 /** Totals over financial assets only (real estate and vehicles excluded). */
@@ -158,6 +175,8 @@ export interface ManualInvestmentInput {
   quantity: number | null;
   investedAmount: number | null;
   currentValue: number;
+  /** Omitted on an edit keeps the current terms; null removes them. */
+  deposit?: DepositTerms | null;
 }
 export interface ManualInvestment extends ManualInvestmentInput {
   id: number;
@@ -541,6 +560,8 @@ export interface AuthState {
   inviteRequired?: boolean;
   /** The server accepts Sign in with Google. */
   googleEnabled?: boolean;
+  /** Minutes without use after which you are signed out. */
+  idleMinutes?: number;
 }
 
 /**

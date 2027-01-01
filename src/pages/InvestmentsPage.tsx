@@ -15,8 +15,9 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useHoldings } from '@/hooks/usePortfolio';
-import { api, type AllocationSlice, type Holding } from '@/lib/api';
-import { formatINR, formatShare } from '@/lib/format';
+import { api, type AllocationSlice, type DepositInfo, type Holding } from '@/lib/api';
+import { maturityPhrase } from '@/lib/deposit';
+import { formatDate, formatINR, formatShare } from '@/lib/format';
 import { summarizeByType, summarizeHoldings, type TypeSummary } from '@/lib/holdings';
 import { cn } from '@/lib/utils';
 
@@ -148,6 +149,17 @@ function ClassTile({ t, share, onOpen, onAdd, onDelete, onRename }: {
 }
 
 /** One asset class opened in place of the tiles: its holdings, best return first. */
+/** One fixed deposit's terms under its name: rate, maturity, time left and the amount at maturity. */
+function DepositLine({ d }: { d: DepositInfo }) {
+  const matured = d.daysToMaturity <= 0;
+  return (
+    <span className={cn('mt-0.5 block text-xs tabular', matured ? 'font-medium text-loss-ink' : 'text-muted')}>
+      {d.interestRate}% · {maturityPhrase(d.daysToMaturity)} · {formatDate(d.maturityDate)}
+      {d.maturityValue !== null && <> · {formatINR(d.maturityValue, { whole: true })} at maturity</>}
+    </span>
+  );
+}
+
 function ClassOpen({ t, rows, onBack, onAdd, onEdit }: {
   t: TypeSummary;
   rows: Holding[];
@@ -192,7 +204,10 @@ function ClassOpen({ t, rows, onBack, onAdd, onEdit }: {
               const manualId = manualIdOf(h);
               return (
                 <tr key={h.id} className="hover:bg-background/60">
-                  <td className="truncate py-2.5 pl-5 pr-3 font-medium" title={h.assetName}>{h.assetName}</td>
+                  <td className="py-2.5 pl-5 pr-3">
+                    <span className="block truncate font-medium" title={h.assetName}>{h.assetName}</span>
+                    {h.deposit && <DepositLine d={h.deposit} />}
+                  </td>
                   <td className="whitespace-nowrap px-3 text-right tabular">
                     {h.investedAmount === null ? <span className="text-muted">—</span> : <Money value={h.investedAmount} whole />}
                   </td>

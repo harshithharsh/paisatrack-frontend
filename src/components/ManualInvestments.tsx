@@ -6,7 +6,9 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useDeleteManualInvestment, useManualInvestments, useSaveManualInvestment } from '@/hooks/usePortfolio';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, type Holding, type ManualInvestmentInput } from '@/lib/api';
+import { api, type DepositTerms, type Holding, type ManualInvestmentInput } from '@/lib/api';
+import { daysBetween, depositValue, formatTerm, isDepositType, maturityPhrase, today } from '@/lib/deposit';
+import { formatDate, formatINR } from '@/lib/format';
 
 /** Common types offered in the asset type field, alongside the ones already in the portfolio. */
 const SUGGESTED_TYPES = ['Fixed Deposits', 'Gold', 'Real Estate', 'Bonds', 'Mutual Funds', 'Indian Stocks', 'Crypto', 'Chit Fund', 'Watches', 'Others'];
@@ -29,6 +31,20 @@ export function validateManual(v: { name: string; assetType: string; quantity: s
   if (!parseOptional(v.current).ok || !v.current.trim()) e.current = 'Enter the current value in ₹';
   if (!parseOptional(v.invested).ok) e.invested = 'Enter an amount in ₹, or leave it empty';
   if (v.quantity.trim() && !(Number(v.quantity.replace(/,/g, '')) >= 0)) e.quantity = 'Enter a number, or leave it empty';
+  return e;
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The fixed deposit fields: all empty means no terms; otherwise maturity date and rate are needed. */
+export function validateDeposit(v: { start: string; maturity: string; rate: string }) {
+  const e: Record<string, string> = {};
+  if (!v.start && !v.maturity && !v.rate.trim()) return e;
+  const rate = Number(v.rate.replace('%', '').trim());
+  if (!DATE.test(v.maturity)) e.maturity = 'Pick the date it matures';
+  if (!v.rate.trim() || !(rate > 0 && rate <= 30)) e.rate = 'Enter the interest rate, e.g. 7.1';
+  if (v.start && !DATE.test(v.start)) e.start = 'Pick the date it was opened, or leave it empty';
+  if (v.start && DATE.test(v.maturity) && v.maturity <= v.start) e.maturity = 'The maturity date must be after the start date';
   return e;
 }
 
@@ -61,25 +77,42 @@ export function ManualInvestmentForm({
   const [quantity, setQuantity] = useState(initial?.quantity != null ? String(initial.quantity) : '');
   const [invested, setInvested] = useState(fmtAmount(initial?.investedAmount));
   const [current, setCurrent] = useState(fmtAmount(initial?.currentValue));
+  const [start, setStart] = useState(initial?.deposit?.startDate ?? '');
+  const [maturity, setMaturity] = useState(initial?.deposit?.maturityDate ?? '');
+  const [rate, setRate] = useState(initial?.deposit ? String(initial.deposit.interestRate) : '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
 
   const options = [...new Set([...assetTypes, ...SUGGESTED_TYPES])];
   const cur = parseOptional(current).value;
   const inv = parseOptional(invested).value;
-  const pnl = cur !== null && inv !== null ? cur - inv : null;
+  const showDeposit = isDepositType(assetType) || !!initial?.deposit;
+  const rateNum = Number(rate.replace('%', '').trim());
+  const termsOk = showDeposit && DATE.test(maturity) && rateNum > 0 && rateNum <= 30 && (!start || (DATE.test(start) && maturity > start));
+  const termDays = termsOk && start ? daysBetween(start, maturity) : null;
+  const atMaturity = termDays !== null && inv !== null ? depositValue(inv, rateNum, termDays) : null;
+  const estimateToday = termDays !== null && inv !== null
+    ? depositValue(inv, rateNum, Math.min(Math.max(daysBetween(start, today()), 0), termDays)) : null;
+  const curOrEstimate = !current.trim() && estimateToday !== null ? estimateToday : cur;
+  const pnl = curOrEstimate !== null && inv !== null ? curOrEstimate - inv : null;
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    const e = validateManual({ name, assetType, quantity, invested, current });
+    // An FD with its terms and invested amount can leave the current value empty: today's estimate is used.
+    const valueText = !current.trim() && estimateToday !== null ? String(estimateToday) : current;
+    const e = { ...validateManual({ name, assetType, quantity, invested, current: valueText }), ...(showDeposit ? validateDeposit({ start, maturity, rate }) : {}) };
     setErrors(e);
     if (Object.keys(e).length) return;
+    const deposit: DepositTerms | null | undefined = !showDeposit
+      ? undefined
+      : maturity || rate.trim() || start ? { startDate: start || null, maturityDate: maturity, interestRate: rateNum } : null;
     onSubmit({
       name: name.trim(),
       assetType: assetType.trim(),
       quantity: quantity.trim() ? Number(quantity.replace(/,/g, '')) : null,
       investedAmount: inv,
-      currentValue: cur!,
+      currentValue: curOrEstimate!,
+      ...(deposit !== undefined ? { deposit } : {}),
     });
   };
   const err = (k: string) => errors[k] && <p className="mt-1 text-xs text-loss-ink">{errors[k]}</p>;
@@ -113,10 +146,43 @@ export function ManualInvestmentForm({
         </label>
         <label className="block">
           <span className={label}>Current value (₹)</span>
-          <Input className={field} inputMode="decimal" placeholder="e.g. 1,07,500" value={current} onChange={(e) => setCurrent(e.target.value)} />
+          <Input className={field} inputMode="decimal" placeholder={estimateToday !== null ? fmtAmount(estimateToday) : 'e.g. 1,07,500'} value={current} onChange={(e) => setCurrent(e.target.value)} />
           {err('current')}
         </label>
       </div>
+      {showDeposit && (
+        <fieldset className="space-y-3 rounded-lg border border-border px-3 pb-3 pt-2">
+          <legend className="px-1 text-xs font-semibold text-ink">Deposit terms</legend>
+          <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
+            <label className="block">
+              <span className={label}>Start date{optional}</span>
+              <Input className={field} type="date" value={start} max={maturity || undefined} onChange={(e) => setStart(e.target.value)} />
+              {err('start')}
+            </label>
+            <label className="block">
+              <span className={label}>Maturity date</span>
+              <Input className={field} type="date" value={maturity} min={start || undefined} onChange={(e) => setMaturity(e.target.value)} />
+              {err('maturity')}
+            </label>
+            <label className="block">
+              <span className={label}>Interest (% a year)</span>
+              <Input className={field} inputMode="decimal" placeholder="e.g. 7.1" value={rate} onChange={(e) => setRate(e.target.value)} />
+              {err('rate')}
+            </label>
+          </div>
+          {termsOk && (
+            <p className="text-xs text-muted" aria-live="polite">
+              {termDays !== null && <>Term {formatTerm(termDays)} · </>}
+              {maturityPhrase(daysBetween(today(), maturity))} ({formatDate(maturity)})
+              {atMaturity !== null && <> · About <span className="font-semibold text-ink">{formatINR(atMaturity)}</span> at maturity</>}
+              {estimateToday !== null && !current.trim() && <> · Current value will be today’s estimate, {formatINR(estimateToday)}</>}
+            </p>
+          )}
+          {termsOk && atMaturity === null && (
+            <p className="text-xs text-muted">Add the start date and the invested amount to see the amount at maturity.</p>
+          )}
+        </fieldset>
+      )}
       <p className="text-xs text-muted">
         {pnl === null ? 'Add the invested amount to see profit / loss.' : <>Profit / loss: <Change value={pnl} kind="money" showIcon={false} /></>}
       </p>

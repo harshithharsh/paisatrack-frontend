@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { Holding } from '@/lib/api';
 import { formatQuantity, UNAVAILABLE } from '@/lib/format';
 import { assetTypesOf, queryHoldings, type SortDir, type SortKey } from '@/lib/holdings';
+import { maturityPhrase } from '@/lib/deposit';
 import { cn } from '@/lib/utils';
 import { Change, Money } from './Money';
 
@@ -84,7 +85,9 @@ export function HoldingsTable({ holdings, limit }: { holdings: Holding[]; limit?
                   {h.source === 'manual' && <Badge variant="brand" className="shrink-0 px-1.5 py-0 text-[0.6875rem]">Manual</Badge>}
                 </p>
                 <p className="truncate text-xs text-muted">
-                  {h.source === 'manual' ? 'Added by you' : [h.symbol, h.broker].filter(Boolean).join(' · ') || '—'}
+                  {h.deposit
+                    ? `${h.deposit.interestRate}% · ${maturityPhrase(h.deposit.daysToMaturity)}`
+                    : h.source === 'manual' ? 'Added by you' : [h.symbol, h.broker].filter(Boolean).join(' · ') || '—'}
                   {h.currency !== 'INR' && <Badge variant="warning" className="ml-2">{h.currency}</Badge>}
                 </p>
               </TableCell>

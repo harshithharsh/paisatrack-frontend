@@ -4,7 +4,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { AUTH_KEY, useAuth, useCreateLogin, useLogIn, useSignUp } from '@/hooks/useAuth';
+import { AUTH_KEY, useAuth, useCreateLogin, useLogIn, useLogOut, useSignUp } from '@/hooks/useAuth';
+import { takeIdleNotice, useIdleLogout } from '@/hooks/useIdleLogout';
 import { SIGNED_OUT_EVENT, type AuthState, apiUrl } from '@/lib/api';
 import { GoogleSignIn } from './GoogleButton';
 import { LogoMark, Tagline, Wordmark } from './Logo';
@@ -86,12 +87,20 @@ function CreateLogin() {
   );
 }
 
+const formatIdle = (m: number) => (m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} minutes`);
+
 function LogInScreen({ auth, onSignUp }: { auth: AuthState; onSignUp: () => void }) {
   const logIn = useLogIn();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [idle] = useState(takeIdleNotice);
   return (
     <Shell title={auth.name ? `Welcome back, ${auth.name}` : 'Welcome back'} hint="Log in to see your money, all in one place.">
+      {idle && (
+        <p className="mb-3 rounded-lg bg-background px-3 py-2 text-sm text-muted" role="status">
+          You were logged out after {formatIdle(auth.idleMinutes ?? 60)} without activity, to keep your money private.
+        </p>
+      )}
       <form onSubmit={(e) => { e.preventDefault(); if (password) logIn.mutate({ email, password }, { onError: () => setPassword('') }); }} className="space-y-3">
         <label className={field}>Email
           <Input className="w-full font-normal" type="email" value={email} autoComplete="username" autoFocus placeholder="Enter your email" onChange={(e) => setEmail(e.target.value)} />
@@ -179,6 +188,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { data, isLoading, error } = useAuth();
   const qc = useQueryClient();
   const [signingUp, setSigningUp] = useState(false);
+  const logOut = useLogOut();
+  // Signed in but untouched for an hour (by default): sign out, in every open tab.
+  // If the server can't be reached the screen still locks; the server ends that sign-in on its own too.
+  useIdleLogout(!!data?.configured && !!data.authenticated, data?.idleMinutes ?? 60, () => logOut.mutate(undefined, {
+    onError: () => {
+      qc.setQueryData<AuthState>(AUTH_KEY, (s) => (s ? { ...s, authenticated: false } : s));
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
+    },
+  }));
   useEffect(() => {
     const signedOut = () => qc.invalidateQueries({ queryKey: AUTH_KEY });
     window.addEventListener(SIGNED_OUT_EVENT, signedOut);
